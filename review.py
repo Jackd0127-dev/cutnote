@@ -415,9 +415,14 @@ class State:
                 raise ValueError("no valid segments")
             total = sum((b - a) / sp for a, b, sp, _ in segs)
             lanes = e.get("lanes") or {}
-            sfx = [x for x in (e.get("sfx") or []) if not (lanes.get(f"sfx:{x.get('row', 0)}") or {}).get("mute")]
+            clip_sw = lanes.get("clips") or {}
+
+            def sw_muted(x):   # per-sound switch, or an older save's row switch
+                kind = "ext" if x.get("kind") == "ext" else "sfx"
+                return bool((clip_sw.get(f"sfx:{x.get('u')}") or {}).get("mute") or (lanes.get(f"{kind}:{x.get('row', 0)}") or {}).get("mute"))
+            sfx = [x for x in (e.get("sfx") or []) if not sw_muted(x)]
             sfx = [x for x in sfx if not x.get("mute") and (x.get("kind") == "ext" or os.path.isfile(os.path.join(LIB, x["file"])))]
-            sfx = [x for x in sfx if not (x.get("kind") == "ext" and ((lanes.get(f"ext:{x.get('row', 0)}") or {}).get("mute") or not has_audio))]
+            sfx = [x for x in sfx if not (x.get("kind") == "ext" and not has_audio)]
             mute_main = bool((lanes.get("wave") or {}).get("mute") or (lanes.get("prog") or {}).get("mute"))
             parts = []
             for i, (a, b, sp, fx) in enumerate(segs):
@@ -620,10 +625,31 @@ def clean_sfx(items):
 
 
 def clean_lanes(d):
-    """Per-track switches from the timeline headers: {"prog": {"hide": true}, "wave": {"mute": true}, "video:0": {...}}."""
+    """Track switches from the timeline headers.
+
+    Whole tracks: {"prog": {"hide": true}, "wave": {"mute": true}, "lib": {"hide": true}}.
+    Packed tracks (b-roll, overlays, captions, sounds) switch the clips themselves, so the switch follows a clip when
+    rows repack: {"clips": {"#stat": {"hide": true, "id": "stat", "type": "other"}, "sfx:<u>": {"mute": true, ...}}}.
+    Older saves used row keys ("other:1"); they're still accepted and the player moves them onto clips on load.
+    """
     out = {}
     for k, v in (d or {}).items() if isinstance(d, dict) else []:
-        if isinstance(k, str) and re.fullmatch(r"(prog|wave|lib|(video|other|cap|audio|sfx|ext):\d{1,2})", k) and isinstance(v, dict):
+        if k == "clips" and isinstance(v, dict):
+            cl = {}
+            for ck, cv in list(v.items())[:2000]:
+                if not (isinstance(ck, str) and len(ck) <= 200 and re.fullmatch(r"(#|@|sfx:)\S.*", ck) and isinstance(cv, dict)):
+                    continue
+                o = {x: True for x in ("mute", "hide") if cv.get(x) is True}
+                if not o:
+                    continue
+                if isinstance(cv.get("id"), str):
+                    o["id"] = cv["id"][:120]
+                if cv.get("type") in ("video", "other", "cap", "audio", "sfx", "ext"):
+                    o["type"] = cv["type"]
+                cl[ck] = o
+            if cl:
+                out["clips"] = cl
+        elif isinstance(k, str) and re.fullmatch(r"(prog|wave|lib|(video|other|cap|audio|sfx|ext):\d{1,2})", k) and isinstance(v, dict):
             o = {x: True for x in ("mute", "hide") if v.get(x) is True}
             if o:
                 out[k] = o
