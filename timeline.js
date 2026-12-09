@@ -153,8 +153,62 @@ function editable(c) { if (c && c.sfx) return !!S.comp; return S.comp && S.comp.
 const LANE_SW = { prog: ["mute", "hide"], wave: ["mute"], lib: ["hide"], video: ["mute", "hide"], other: ["hide"], cap: ["hide"], audio: ["mute"], sfx: ["mute"], ext: ["mute"], music: ["mute"] };
 const laneKey = ln => ["prog", "wave", "lib"].includes(ln.type) ? ln.type : ln.type + ":" + (ln.row || 0);
 const laneSw = k => (S.ed && S.ed.lanes && S.ed.lanes[k]) || {};
-function laneToggle(k, what) {
+/* Whole tracks (prog, wave, lib) keep one switch each. Packed tracks (b-roll, overlays, captions, sounds) repack their
+   rows when clips are trimmed or moved, so their switches live on the clips themselves: S.ed.lanes.clips =
+   {"<clip key>": {hide, mute, id, type}}. A row's eye/speaker switches every clip on it at that moment. */
+const PACKED = ["video", "other", "cap", "audio", "sfx", "ext", "music"];
+const swOf = key => (S.ed && S.ed.lanes && S.ed.lanes.clips && S.ed.lanes.clips[key]) || {};
+const clipSw = c => swOf(c.key);
+const rowClips = ln => (ln.clips || []).filter(c => !eff(c).del);
+// what a track header shows: a packed row is off when it has clips and every one of them is switched off
+function laneState(ln) {
+  if (!PACKED.includes(ln.type)) { const sw = Object.assign({}, laneSw(laneKey(ln))); if (ln.type === "prog" && laneSw("wave").mute) sw.mute = true; return sw; }
+  const cs = rowClips(ln), o = {};
+  if (cs.length) for (const what of ["hide", "mute"]) if (cs.every(c => clipSw(c)[what])) o[what] = true;
+  return o;
+}
+function setClipSw(c, what, on) {
+  const L = S.ed.lanes = S.ed.lanes || {}, m = L.clips = L.clips || {};
+  const o = Object.assign({}, m[c.key] || {});
+  if (on) Object.assign(o, { [what]: true, id: c.id, type: c.type }); else delete o[what];
+  if (o.hide || o.mute) m[c.key] = o; else delete m[c.key];
+  if (!Object.keys(m).length) delete L.clips;
+}
+// older saves kept packed-track switches by row number ("other:1"): move them onto the clips that row holds now.
+// Returns true when anything changed (the caller saves it). Rows that no longer exist switched nothing, so they go.
+function migrateLanes() {
+  const L = S.ed && S.ed.lanes; if (!L) return false;
+  const old = Object.keys(L).filter(k => /^(video|other|cap|audio|sfx|ext|music):\d+$/.test(k));
+  if (!old.length) return false;
+  layoutLanes();
+  for (const k of old) {
+    const ln = TL.lanes.find(l => PACKED.includes(l.type) && laneKey(l) === k), o = L[k];
+    delete L[k];
+    if (ln) for (const c of rowClips(ln)) for (const what of ["hide", "mute"]) if (o[what]) setClipSw(c, what, true);
+  }
+  if (!Object.keys(L).length) delete S.ed.lanes;
+  return true;
+}
+// a removed sound takes its switch with it (undo brings both back)
+function pruneLanes() {
+  const m = S.ed && S.ed.lanes && S.ed.lanes.clips; if (!m) return;
+  const have = new Set(sfxItems().map(it => "sfx:" + it.u));
+  for (const k of Object.keys(m)) if (k.startsWith("sfx:") && !have.has(k)) delete m[k];
+  if (!Object.keys(m).length) { delete S.ed.lanes.clips; if (!Object.keys(S.ed.lanes).length) delete S.ed.lanes; }
+}
+function laneToggle(ln, what) {
   if (!S.comp) return;
+  if (PACKED.includes(ln.type)) {
+    const cs = rowClips(ln);
+    if (!cs.length) { toast("Nothing on this row yet"); return; }
+    const on = !laneState(ln)[what];
+    tlBegin(); S.ed = S.ed || { segments: null, clips: {} };
+    for (const c of cs) setClipSw(c, what, on);
+    const n = cs.length + (cs.length === 1 ? " clip" : " clips");
+    tlCommit(); toast(what === "mute" ? (on ? "Muted " : "Unmuted ") + n : (on ? "Hid " : "Showing ") + n);
+    return;
+  }
+  const k = laneKey(ln);
   tlBegin(); S.ed = S.ed || { segments: null, clips: {} }; S.ed.lanes = S.ed.lanes || {};
   const o = Object.assign({}, S.ed.lanes[k] || {});
   if (k === "prog" && what === "mute") {   // one switch for the footage's sound (older saves kept it on the waveform track)
@@ -269,6 +323,7 @@ function redoAny() {
   }
 }
 function tlCommit() {
+  migrateLanes(); pruneLanes();
   if (S.ed && !edActive()) S.ed = null;
   layoutLanes(); applyClipEdits(); tlStatus(); fmtSync(); draw(); tlSave();
 }
@@ -309,6 +364,7 @@ function tlSync() {
   S.ed = edFrom(srv);
   TL.sel = null; FE.sel = null; libUnpick(); TL.hist = []; TL.fut = [];
   for (const L of [UNDO, REDO]) for (let i = L.length - 1; i >= 0; i--) if (L[i] === "tl") L.splice(i, 1);
+  if (migrateLanes()) tlSave();
   layoutLanes(); applyClipEdits(); tlStatus(); fmtSync(); draw();
 }
 function edSummary() {
@@ -360,20 +416,26 @@ function edSummary() {
   for (const it of sfxItems().filter(x => x.kind === "ext")) {
     const P = toE(it.start), opts = [it.vol != null && it.vol !== 1 && `volume ${Math.round(it.vol * 100)}%`, it.fadeIn > 0 && `fade in ${it.fadeIn.toFixed(2)} s`, it.fadeOut > 0 && `fade out ${it.fadeOut.toFixed(2)} s`,
       it.sp > 0 && it.sp !== 1 && `at ${it.sp}× speed like its footage`, it.rev && "reversed like its footage", it.denoise && "reduce background noise", it.voice && "make the voice clearer (EQ: cut below 80 Hz, lift 2–5 kHz)", it.norm && "even out the loudness (-14 LUFS)", it.mute && "muted"].filter(Boolean);
-    out.push(`${laneSw("ext:" + (it.row || 0)).mute ? "(Muted track, leave out) " : ""}Footage audio, separated: play the footage's own sound from ${fmt(it.off)} (${(it.dur * (it.sp || 1)).toFixed(2)} s of it) for ${it.dur.toFixed(2)} s at ${fmt(P)} on the edited timeline${opts.length ? ": " + opts.join(", ") : ""}`);
+    out.push(`${swOf("sfx:" + it.u).mute ? "(Muted, leave out) " : ""}Footage audio, separated: play the footage's own sound from ${fmt(it.off)} (${(it.dur * (it.sp || 1)).toFixed(2)} s of it) for ${it.dur.toFixed(2)} s at ${fmt(P)} on the edited timeline${opts.length ? ": " + opts.join(", ") : ""}`);
   }
   for (const it of sfxItems().filter(x => x.kind !== "ext" && x.kind !== "music")) {
-    const P = toE(it.start), muted = laneSw("sfx:" + (it.row || 0)).mute;
-    out.push(`${muted ? "(Muted track, leave out) " : ""}Sound effect "${it.name || it.id}" (Cutnote library file library/${it.file}) at ${fmt(P)} on the edited timeline (composition time ${fmt(it.start)}), ${it.dur.toFixed(2)} s${it.off > 0.005 ? `, starting ${it.off.toFixed(2)} s into the sound` : ""}, volume ${Math.round((it.vol == null ? 1 : it.vol) * 100)}%`);
+    const P = toE(it.start), muted = swOf("sfx:" + it.u).mute;
+    out.push(`${muted ? "(Muted, leave out) " : ""}Sound effect "${it.name || it.id}" (Cutnote library file library/${it.file}) at ${fmt(P)} on the edited timeline (composition time ${fmt(it.start)}), ${it.dur.toFixed(2)} s${it.off > 0.005 ? `, starting ${it.off.toFixed(2)} s into the sound` : ""}, volume ${Math.round((it.vol == null ? 1 : it.vol) * 100)}%`);
   }
   for (const it of sfxItems().filter(x => x.kind === "music").sort((a, b) => (a.row || 0) - (b.row || 0) || toE(a.start) - toE(b.start))) out.push(musicLine(it));
   const NAMES = { prog: "Footage", wave: "Footage audio", lib: "Library", video: "B-roll", other: "Overlays", cap: "Captions", audio: "Sound", sfx: "Sound FX", ext: "Audio", music: "Music" };
   for (const [k, o] of Object.entries((S.ed && S.ed.lanes) || {})) {
-    const [t, r] = k.split(":"), ln = TL.lanes.find(l => laneKey(l) === k);
-    const who = ln && ln.clips && ln.clips.length ? ": " + ln.clips.map(c => c.id).slice(0, 12).join(", ") : "";
-    const name = NAMES[t] + (r != null ? " row " + (+r + 1) : "");
-    if (o.hide) out.push(t === "prog" ? "Footage track switched off: show black where the footage is (keep its timing and audio)" : `${name} track switched off: leave these out${who}`);
-    if (o.mute) out.push(t === "wave" || t === "prog" ? "Mute the footage's own audio" : `${name} track muted: no audio from it${who}`);
+    if (k === "clips") continue;
+    if (o.hide) out.push(k === "prog" ? "Footage track switched off: show black where the footage is (keep its timing and audio)" : `${NAMES[k] || k} track switched off: leave it out`);
+    if (o.mute) out.push(k === "wave" || k === "prog" ? "Mute the footage's own audio" : `${NAMES[k] || k} track muted: no audio from it`);
+  }
+  // clips switched off from their row's eye / speaker (they stay switched wherever they move)
+  const name = c => c.key.startsWith("#") || c.sfx ? c.id : `${c.id}${c.type === "cap" && c.text ? ` "${c.text.replace(/\s+/g, " ").trim().slice(0, 40)}"` : ""} at ${fmt(toE(eff(c).start))}`;
+  for (const what of ["hide", "mute"]) for (const t of PACKED) {
+    const cs = Object.entries((S.ed && S.ed.lanes && S.ed.lanes.clips) || {}).filter(([, o]) => o[what]).map(([key]) => clipBy(key)).filter(c => c && c.type === t && !eff(c).del);
+    if (!cs.length || (what === "mute" && (t === "sfx" || t === "ext" || t === "music"))) continue;   // muted sounds are marked on their own lines above
+    const ids = cs.map(name).join(", ");
+    out.push(what === "hide" ? `${NAMES[t]} switched off: leave these clips out (keep everything else on their rows): ${ids}` : `${NAMES[t]} muted: no audio from these clips: ${ids}`);
   }
   const f = fmtOf();
   if (f) {
@@ -386,7 +448,7 @@ function edSummary() {
 const volDb = v => v > 0 ? (20 * Math.log10(v) >= 0 ? "+" : "") + (20 * Math.log10(v)).toFixed(1) + " dB" : "silent";
 function musicLine(it) {
   const P = toE(it.start), vol = it.vol == null ? 1 : it.vol, off = it.off || 0, end = Math.min(P + it.dur, progDur());
-  const why = [laneSw("music:" + (it.row || 0)).mute && "muted track", it.mute && "muted clip"].filter(Boolean);
+  const why = [swOf("sfx:" + it.u).mute && "muted", it.mute && "muted clip"].filter(Boolean);
   const fades = [it.fadeIn > 0 ? `fade in ${(+it.fadeIn).toFixed(2)} s` : "no fade in", it.fadeOut > 0 ? `fade out ${(+it.fadeOut).toFixed(2)} s` : "no fade out"];
   return `${why.length ? `(${why.join(", ")}: leave out) ` : ""}Music "${it.name || it.file}"${it.artist ? " by " + it.artist : ""} (file ${it.file} in the opened folder), Music row ${(it.row || 0) + 1}: ` +
     `play the track from ${fmt(off)} for ${it.dur.toFixed(2)} s (track ${fmt(off)}–${fmt(off + it.dur)}), placed at ${fmt(P)}–${fmt(end)} on the edited timeline (composition time ${fmt(it.start)}), ` +
@@ -748,9 +810,8 @@ function applyLanes(fr, byKey, rowOf) {
   const main = mainClip();
   for (const [key, el] of byKey) {
     const c = S.clips.find(x => x.key === key); if (!c) continue;
-    const k = c === main ? null : c.type + ":" + (rowOf.get(key) || 0);
-    if (c === main ? laneSw("prog").hide : laneSw(k).hide) el.setAttribute("data-hfr-lh", "");
-    if (c !== main && laneSw(k).mute) mute(el);
+    if (c === main ? laneSw("prog").hide : clipSw(c).hide) el.setAttribute("data-hfr-lh", "");
+    if (c !== main && clipSw(c).mute) mute(el);
     const sp = eff(c).sp; if (sp !== 1) for (const m of mediaIn(el)) m.dataset.hfrSp = String(sp);
   }
   let st = d.getElementById("hfr-lane-style");
@@ -939,7 +1000,7 @@ function sfxTick() {
     if (!a || a._f !== src) { if (a) a.pause(); a = new Audio(src); a.preload = "auto"; a._f = src; SFXA.set(it.u, a); }
     const local = E - toE(it.start);
     // (while a track from the Music tab is auditioned, placed music stays quiet so the two don't play over each other)
-    const on = run && !laneSw((ext ? "ext:" : it.kind === "music" ? "music:" : "sfx:") + (it.row || 0)).mute && !it.mute && !(it.kind === "music" && TL.audition)
+    const on = run && !swOf("sfx:" + it.u).mute && !it.mute && !(it.kind === "music" && TL.audition)
       && local >= -0.02 && local < it.dur - 0.01 && (it.kind !== "music" || E < progDur() - 0.01);
     if (!on) { if (!a.paused) a.pause(); continue; }
     const isp = ext && it.sp > 0 ? it.sp : 1;
@@ -1203,11 +1264,11 @@ function draw() {
   }
   const starts = segStarts(), ss = segs();
   for (const g of geom) {
-    const ln = g.ln, sw = laneSw(laneKey(ln));
-    ctx.globalAlpha = sw.hide || sw.mute ? 0.38 : 1;
+    const ln = g.ln, sw = laneSw(laneKey(ln)), dimOf = o => o.hide || o.mute ? 0.38 : 1;
+    ctx.globalAlpha = PACKED.includes(ln.type) ? 1 : dimOf(sw);
     if (ln.type === "prog") drawProgram(g, ss, starts, v0, v1);
     else if (ln.type === "wave") drawWave(g, ss, starts);
-    else if (ln.clips) { for (const c of ln.clips) drawClip(c, g, ctx.globalAlpha); if (g.h >= 12) laneLabels(g); }
+    else if (ln.clips) { for (const c of ln.clips) drawClip(c, g, dimOf(clipSw(c))); if (g.h >= 12) laneLabels(g); }
     ctx.globalAlpha = 1;
     if ((ln.type === "sfx" || ln.type === "music") && !ln.clips.length && g.ln.row === 0) {   // an empty Sound FX (or Music) track: a drop zone with its hint inside it
       const zx = Math.max(G, X(0)) + 2, zw = Math.min(w, X(PD)) - 2 - zx;
@@ -1279,8 +1340,7 @@ function draw() {
     const t = g.ln.type, col = t === "prog" ? TC.video : t === "wave" ? TC.audio : t === "cap" ? TC.cap : t === "lib" ? "#39ff88" : t === "sfx" ? TC.sfx : TC[t] || TC.dim;
     const sub2 = t === "prog" ? (segs().length > 1 ? segs().length + " pieces" : "1 piece") : "";
     head(g.y, g.h, col, g.ln.label, sub2);
-    const sw = Object.assign({}, laneSw(laneKey(g.ln)));
-    if (g.ln.type === "prog" && laneSw("wave").mute) sw.mute = true;
+    const sw = laneState(g.ln);
     const lk = laneKey(g.ln), hk = TL.hoverIcon ? laneKey(TL.hoverIcon.g) + TL.hoverIcon.what : "";   // by key: a toggle rebuilds the lanes
     for (const ic of laneIcons(g.ln)) laneIcon(ic.what, ic.x + 7, g.y + g.h / 2, g.h, swState(lk + ic.what, !!sw[ic.what], hk === lk + ic.what, TL.swPress === lk + ic.what, swNow));
   }
@@ -1419,7 +1479,7 @@ function laneLabels(g) {
   let lastEnd = -Infinity;
   const y = g.y + g.h / 2 + 4;
   items.forEach((it, k) => {
-    const c = it.c;
+    const c = it.c, csw = clipSw(c); ctx.globalAlpha = csw.hide || csw.mute ? 0.38 : 1;
     const text = c.type === "cap" ? c.text : c.id + (c.type === "other" && c.text ? "  " + c.text : "") + (c.sfx && c.sfx.vol != null && c.sfx.vol !== 1 ? "  " + Math.round(c.sfx.vol * 100) + "%" : "");
     if (!text) return;
     ctx.font = (c.sfx ? "600 " : "") + (g.h >= 18 ? "11px" : "10px") + " -apple-system, system-ui, sans-serif";
@@ -1531,7 +1591,7 @@ cv.addEventListener("pointerdown", e => {
   cv.setPointerCapture(e.pointerId);
   libUnpick();   // anything on the timeline canvas (a clip, a track switch, the ruler) takes over from a Library pick
   const x = e.offsetX, y = e.offsetY, h = hitAt(x, y);
-  if (x < G) { const ic = iconAt(x, y); if (ic) { TL.swPress = laneKey(ic.g) + ic.what; laneToggle(laneKey(ic.g), ic.what); draw(); } return; }
+  if (x < G) { const ic = iconAt(x, y); if (ic) { TL.swPress = laneKey(ic.g) + ic.what; laneToggle(ic.g, ic.what); draw(); } return; }
   if (INK.sel) { INK.sel = null; inkBump(); }
   FE.sel = null;   // clicking the timeline moves the selection there
   if (h.zone === "notes") {
@@ -1600,8 +1660,8 @@ cv.addEventListener("pointermove", e => {
     const hk = ic ? laneKey(ic.g) + ic.what : "", pk = TL.hoverIcon ? laneKey(TL.hoverIcon.g) + TL.hoverIcon.what : "";
     if (hk !== pk) { TL.hoverIcon = ic; draw(); }
     if (ic) {
-      cv.style.cursor = "pointer"; const on = !!laneSw(laneKey(ic.g))[ic.what];
-      hv.textContent = ic.what === "mute" ? (on ? "Unmute this track" : "Mute this track") : (on ? "Show this track" : "Hide this track");
+      cv.style.cursor = "pointer"; const on = !!laneState(ic.g)[ic.what], what = PACKED.includes(ic.g.type) ? "the clips on this row" : "this track";
+      hv.textContent = (ic.what === "mute" ? (on ? "Unmute " : "Mute ") : (on ? "Show " : "Hide ")) + what;
       hv.style.display = "block"; hv.style.left = (x + 12) + "px"; return;
     }
     const hc = TL.tool === "roll" ? cutNear(x) : null; if (hc !== TL.hoverCut) { TL.hoverCut = hc; draw(); }

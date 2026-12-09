@@ -1110,6 +1110,7 @@ async function loadComp(id, keepTime) {
   const se = (S.allEdits || {})[c.id];
   S.ed = edFrom(se);
   FE.sel = null; TL.sel = null; TL.playSeg = null; TL.hist = []; TL.fut = []; UNDO.length = 0; REDO.length = 0; if (window.LibDrawer && LibDrawer.unpick) LibDrawer.unpick(); INK.sel = null; inkBump();
+  if (migrateLanes()) tlSave();   // older saves kept packed-track switches by row number
   layoutLanes(); tlStatus(); loadMedia(); fmtSync();
   if (!resume) { S.t = 0; }
   renderNotes(); draw();
