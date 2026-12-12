@@ -1,10 +1,8 @@
 {
-  "version": "2.0.0",
-  "date": "27 Nov 2026",
+  "version": "2.1.0",
+  "date": "12 Dec 2026",
   "notes": [
-    "Cutnote 2.0: the Music tab, a fresh pure-black look, sliding controls, banners, pressable shortcuts and one-click updates all come together in one release.",
-    "Smoother first play: every clip loads ahead of time, so a video no longer freezes for a moment the first time a new shot starts.",
-    "Nicer track switches: the eye and speaker on each track are round buttons that ease on hover and animate as they turn off and on.",
-    "Centred play buttons: the play triangle now sits optically centred in every play button."
+    "Find Paper Stickers in Library under Photos & media. Choose from eight full-screen animations and nine transparent overlays.",
+    "Resize stickers, adjust their height and drag the timeline edge to fit the movement to your edit."
   ]
 }

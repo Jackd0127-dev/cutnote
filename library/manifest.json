@@ -111,6 +111,11 @@
       "mtime": 1795116157
     },
     {
+      "id": "paper-stickers",
+      "script": "components/paper-stickers/component.js",
+      "mtime": 1797090612
+    },
+    {
       "id": "persona-cards",
       "script": "components/persona-cards/component.js",
       "mtime": 1795116008
