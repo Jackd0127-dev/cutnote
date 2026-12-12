@@ -121,7 +121,7 @@
   .lp-det .two .num { max-width: none; }
   .lp-det .rng { display: flex; align-items: center; gap: 12px; } .lp-det .rng input[type=range] { flex: 1; min-width: 0; }
   .lp-det .rng .rv { flex: none; width: 66px; padding: 5px 8px; text-align: right; font-variant-numeric: tabular-nums; }
-  .lp-det .seg.sm { display: inline-flex; flex-wrap: wrap; max-width: 100%; } .lp-det .seg.sm button { height: 28px; padding: 0 12px; text-transform: capitalize; }
+  .lp-det .seg.sm { display: inline-flex; height: auto; flex-wrap: wrap; max-width: 100%; } .lp-det .seg.sm button { height: 28px; padding: 0 12px; text-transform: capitalize; }
   .lp-det .lp-col { display: inline-flex; align-items: center; gap: 9px; height: 34px; padding: 0 12px 0 6px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer;
     font: 12px ui-monospace, "SF Mono", Menlo, monospace; text-transform: uppercase; transition: border-color .12s; }
   .lp-det .lp-col:hover, .lp-det .lp-col.open { border-color: var(--line-2); }
