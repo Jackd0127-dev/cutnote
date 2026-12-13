@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = next((d for d in (os.environ.get("CUTNOTE_LIBRARY"), os.path.join(HERE, "library"),
                         os.path.normpath(os.path.join(HERE, "..", "..", "library"))) if d and os.path.isdir(d)),
            os.path.join(HERE, "library"))
-VERSION = "2.3.2"
+VERSION = "2.4.0"
 # updates: the published version.json on the main branch says what the newest version is and what changed
 REPO = "Jackd0127-dev/cutnote"
 UPDATE_URL = os.environ.get("CUTNOTE_UPDATE_URL", f"https://raw.githubusercontent.com/{REPO}/main/version.json")
@@ -283,6 +283,7 @@ class State:
                                   "label": body.get("label", comp)}
                 else:
                     appr.pop(comp, None)
+            stamp_rounds(data)
             self.save(data)
             return data
 
@@ -817,10 +818,11 @@ def stamp_rounds(data):
     Each change an assistant logs under "changes" gets the round it belongs to ("round", plus "at" when it was first seen).
     Changes without one join the latest round if that round started under 20 minutes ago and no note has been written
     since; otherwise they start a new round. The timeline marks only the latest round; the edits bar lists them all."""
+    now = datetime.now()
+    fixed = stamp_fixes(data, now)
     ch = data.get("changes")
     if not isinstance(ch, dict):
-        return False
-    now = datetime.now()
+        return fixed
     stamp = now.isoformat(timespec="seconds")
     last_note = max((str(n.get("created") or "") for n in data.get("notes") or [] if isinstance(n, dict)), default="")
     changed = False
@@ -845,7 +847,58 @@ def stamp_rounds(data):
             if not isinstance(x.get("at"), str):
                 x["at"] = stamp
         changed = True
-    return changed
+    return changed or fixed
+
+
+def stamp_fixes(data, now):
+    """Fixed notes come in rounds too. A note marked done gets "doneAt" (when it was first seen done) and "fixRound".
+    A newly fixed note joins the latest fix round if that round started under 20 minutes ago and no note has been
+    written since; otherwise it starts a new round. Reopening a note clears both. The timeline pins only the latest
+    round's fixed notes; the sidebar lists them all with the time each was fixed.
+    Notes fixed before rounds existed are numbered once from when they were written: each batch of notes
+    (a gap of over 10 minutes starts a new one) is one round."""
+    notes = [n for n in data.get("notes") or [] if isinstance(n, dict)]
+    stamp = now.isoformat(timespec="seconds")
+    changed = False
+    for n in notes:
+        if n.get("status") != "done" and ("fixRound" in n or "doneAt" in n):
+            n.pop("fixRound", None); n.pop("doneAt", None); changed = True
+    done = [n for n in notes if n.get("status") == "done"]
+    new = [n for n in done if not (isinstance(n.get("fixRound"), int) and n["fixRound"] > 0)]
+    if not new:
+        return changed
+    if len(new) == len(done) and not data.get("fixRounds"):   # first time: number the old ones by batch
+        rnd, prev = 0, None
+        for n in sorted(new, key=lambda x: str(x.get("created") or "")):
+            try:
+                c = datetime.fromisoformat(str(n.get("created")))
+            except ValueError:
+                c = None
+            if prev is None or c is None or (c - prev).total_seconds() > 600:
+                rnd += 1
+            prev = c or prev
+            n["fixRound"] = rnd
+            if isinstance(n.get("updated"), str):   # marked done in the player: that's when it was fixed
+                n["doneAt"] = n["updated"]
+        data["fixRounds"] = 1
+        return True
+    fresh = {id(n) for n in new}
+    old = [n for n in done if id(n) not in fresh]
+    last = max((n["fixRound"] for n in old), default=0)
+    last_at = min((str(n.get("doneAt") or "") for n in old if n["fixRound"] == last), default="")
+    last_note = max((str(n.get("created") or "") for n in notes), default="")
+    join = False
+    if last and last_at:
+        try:
+            join = (now - datetime.fromisoformat(last_at)).total_seconds() < 1200 and last_note <= last_at
+        except ValueError:
+            join = False
+    for n in new:
+        n["fixRound"] = last if join else last + 1
+        if not isinstance(n.get("doneAt"), str):
+            n["doneAt"] = stamp
+    data["fixRounds"] = 1
+    return True
 
 
 def clean_sfx(items):
@@ -1048,6 +1101,12 @@ def render_md(data, st):
                 lines.append(f"  - on screen: \"{ctx['captions']}\"")
             if ctx.get("clips"):
                 lines.append(f"  - clips: {', '.join(ctx['clips'][:12])}")
+            ab = n.get("about")
+            if isinstance(ab, dict) and (ab.get("key") or ab.get("name")):
+                what = {"element": "element on the frame", "seg": "piece of the main footage", "broll": "b-roll clip", "caption": "caption",
+                        "overlay": "overlay", "audio": "sound", "blur": "blur box"}.get(str(ab.get("kind") or ""), "piece")
+                lines.append(f"  - about: the {what} {str(ab.get('name') or '').strip()!r}" + (f" (`{ab['key']}`)" if ab.get("key") else "")
+                             + ": this note is about that piece only")
             cp = n.get("component")
             if isinstance(cp, dict) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,60}", str(cp.get("id") or "")):
                 where = f" at x {cp['x']}, y {cp['y']} (canvas px: the centre of where it should sit)" if cp.get("x") is not None else ""

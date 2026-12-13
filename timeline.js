@@ -491,12 +491,42 @@ function musicLine(it) {
     `play the track from ${fmt(off)} for ${it.dur.toFixed(2)} s (track ${fmt(off)}–${fmt(off + it.dur)}), placed at ${fmt(P)}–${fmt(end)} on the edited timeline (composition time ${fmt(it.start)}), ` +
     `volume ${Math.round(vol * 100)}% (${volDb(vol)}), ${fades.join(", ")}. Mix it under the footage's own sound` + (P + it.dur > progDur() + 0.01 ? "; it runs past the end of the video, so stop it there" : "");
 }
+// the places on the timeline your edits touch, in timeline order: clicking the edits chip walks through them
+function edPlaces() {
+  if (!edActive()) return [];
+  const out = [], ss = segs(), st = segStarts(), ed = S.ed || {};
+  const add = (E, t, sel) => out.push({ E, t, sel });
+  ss.forEach((s, i) => {
+    const changed = s.rev || s.flipH || s.flipV || s.crop || s.mute || s.vol != null || s.fadeIn > 0 || s.fadeOut > 0 || s.op != null || s.tf || spOf(s) !== 1;
+    if (changed || (seqEdited() && (i > 0 || s.in > 0.01))) add(st[i], s.in, { kind: "seg", i });
+  });
+  for (const key of new Set([...Object.keys(ed.clips || {}), ...Object.keys(ed.frame || {}), ...Object.keys((ed.lanes && ed.lanes.clips) || {})])) {
+    const c = clipBy(key); if (!c) continue;
+    const e = eff(c); add(toE(e.start), e.start, e.del ? null : { kind: "clip", key });
+  }
+  for (const it of sfxItems()) add(toE(it.start), it.start, { kind: "clip", key: "sfx:" + it.u });
+  const seen = new Set();
+  return out.filter(p => { const k = p.E.toFixed(2) + JSON.stringify(p.sel); if (seen.has(k)) return false; seen.add(k); return true; }).sort((a, b) => a.E - b.E);
+}
+function edGo() {
+  const ps = edPlaces(); if (!ps.length) return;
+  const now = toE(S.t), same = JSON.stringify(TL.sel || null);
+  const cur = ps.findIndex(p => Math.abs(p.E - now) < 0.03 && JSON.stringify(p.sel) === same);   // standing on one: go to the next
+  let k = cur >= 0 ? cur + 1 : ps.findIndex(p => p.E >= now - 0.02); if (k < 0 || k >= ps.length) k = 0;
+  const p = ps[k];
+  pause(); FE.sel = null; TL.sel = p.sel; seek(p.t);
+  if (p.E < S.view.start || p.E > S.view.start + S.view.len) { S.view.start = Math.max(0, Math.min(progDur() - S.view.len, p.E - S.view.len * .2)); S.follow = false; }
+  TL.cutFlash = [{ E: p.E, t0: performance.now() }]; requestAnimationFrame(bladeTick);
+  toast(`Edit ${k + 1} of ${ps.length}`);
+}
 function tlStatus() {
   const el = $("#tlEdits"); if (!el) return;
   const n = edActive() ? edSummary().length : 0;
   const vid = S.comp && S.comp.kind === "video";
   el.textContent = n ? n + (n === 1 ? " edit" : " edits") + (vid ? " · not exported yet" : " · not in the build yet") : "No timeline edits";
-  el.title = n ? (vid ? "Export cut writes a new file next to the original" : "Ask Claude to bake these into a clean rebuild from the source footage") : "";
+  el.title = "";
+  el.dataset.tip = n ? "Click to go to each edit in turn. " + (vid ? "Export cut writes a new file next to the original" : "Ask Claude to bake these into a clean rebuild from the source footage") : "";
+  el.setAttribute("role", n ? "button" : ""); el.tabIndex = n ? 0 : -1;
   el.classList.toggle("on", !!n);
   $("#tlReset").style.display = n ? "" : "none";
   $("#tlExport").style.display = n && vid ? "inline-flex" : "none";
@@ -1360,8 +1390,7 @@ function draw() {
   ctx.restore();
   // notes
   for (const n of S.notes) {
-    if (!S.comp || n.comp !== S.comp.id) continue;
-    if (n.status === "done" && !showDone()) continue;
+    if (!pinned(n)) continue;
     const col = n.status === "done" ? css("--done") : css("--" + (n.kind || "fix"));
     const x = X(toE(n.t)), ny = RULER;
     if (n.end != null) { ctx.fillStyle = col + "44"; ctx.fillRect(x, ny + 3, X(toE(n.end)) - x, NOTES_H - 6); }
@@ -1713,8 +1742,8 @@ cv.addEventListener("pointerdown", e => {
   if (INK.sel) { INK.sel = null; inkBump(); }
   FE.sel = null;   // clicking the timeline moves the selection there
   if (h.zone === "notes") {
-    const hit = S.notes.filter(n => S.comp && n.comp === S.comp.id && (n.status !== "done" || showDone())).find(n => Math.abs(X(toE(n.t)) - x) < 7);
-    if (hit) { S.sel = hit.id; pause(); seek(hit.t); renderNotes(); const el = document.querySelector(`.note[data-id="${hit.id}"]`); el && el.scrollIntoView({ block: "nearest" }); return; }
+    const hit = S.notes.filter(pinned).sort((a, b) => Math.abs(X(toE(a.t)) - x) - Math.abs(X(toE(b.t)) - x)).find(n => Math.abs(X(toE(n.t)) - x) < 7);
+    if (hit) { pickNote(hit); return; }
   }
   if (h.zone === "chg") { const i = Chg.at(x); if (i != null) Chg.go(i); return; }
   if (TL.tool === "razor" && y >= RULER) {
