@@ -47,12 +47,24 @@ The Hub (header menu → **Cutnote Hub**) lists every project on their computer 
    - `x`/`y` is the centre of where it should sit on the canvas; `dx`/`dy` is how far the person moved it from the component's own default position. The player showed it there live, so match that.
    - `captions: true` means restyle **every** caption in the video in that style, keeping the real word timings.
    - Mark the note done when it's built; the player then stops showing its live preview, so it isn't doubled.
-6. Notes of kind *remember* are lasting preferences. Save them wherever durable rules live for this person or project.
-7. **Timeline edits**: the `edits` entries in the JSON, shown as "Timeline edits to bake" in the `.md`.
+6. **Log what you changed.** Whenever you make a new version, add one entry per change under `changes` in `review-notes.json`, keyed by the new version's id (the path the notes use as `comp`; its label, like `V3`, also works):
+
+   ```json
+   "changes": {"Project/Day 4 Edit - Versions/out/trial-3.html": [
+     {"t": 4.0, "kind": "cut", "what": "Took out the restart “and my… and my”", "note": "a1b2c3d4", "by": "Claude"},
+     {"t": 6.5, "end": 9.0, "kind": "add", "what": "Added the screen recording as a cutaway", "by": "Claude"}]}
+   ```
+
+   - `t` (and `end` for a span) are seconds on that version's own clock.
+   - `kind` is `cut` (footage cut, trimmed or taken out), `add` (new overlay, b-roll or clip), `text` (captions, titles), `audio` (music, sound effects, levels), `timing` (speed, pacing, moves) or `look` (position, size, colour, crop, zoom).
+   - `what` is one plain sentence; `why` (optional) adds a reason; `note` links the note it answers.
+   - The player marks each one on the timeline's AI edits row and lists them in the edits bar at the top, so the person can jump to exactly what changed.
+7. Notes of kind *remember* are lasting preferences. Save them wherever durable rules live for this person or project.
+8. **Timeline edits**: the `edits` entries in the JSON, shown as "Timeline edits to bake" in the `.md`.
    - On a composition they are an edit list: the spans of the main footage to keep, in order; overlay and caption moves or retimes; removals; optionally a delivery format with a crop window; and on-frame changes. On-frame changes move an element by dx/dy pixels (CSS translate), scale it (CSS scale), hide it, recolour its text, or change its text; layer changes put a clip on another row of its track (the top row is in front), and name the element by `#id` or by its child path from the composition root. Re-cut and rebuild from the source footage so it plays like that, then delete that version's entry from `edits`.
    - They can also hold speed changes (`sp` on a footage span or clip: 0.5 = half speed), sound effects (`sfx`: a file under `library/sfx/sounds/`, a start in source time, a length and a volume), music (`sfx` items with `kind: "music"` and a file under `Music/`) and track switches (`lanes`). In `lanes`, `prog`, `wave` and `lib` switch a whole track (footage, its audio, library previews); `lanes.clips` lists the b-roll, overlay, caption, sound and music clips the person hid or muted, by clip key (`#id`, `@index` or `sfx:<u>`) with their `id` and `type`. Those switches belong to the clips, not to a row, so leave out exactly those clips wherever they sit. The `.md` spells each one out.
    - On a plain video file the person can press **Export cut** themselves.
-8. Never render a final version they haven't approved in the player, if the project uses the approval gate (`review.py --gate`).
+9. Never render a final version they haven't approved in the player, if the project uses the approval gate (`review.py --gate`).
 
 ## Adding music for someone
 
@@ -73,7 +85,7 @@ The Hub (header menu → **Cutnote Hub**) lists every project on their computer 
 - `review.py` is the HTTP server. It uses the standard library only; ffmpeg and ffprobe are called as subprocesses.
 - `review.html` holds the page, the player adapters, notes, drawing, dropdowns and themes.
 - `timeline.js` is the canvas timeline editor. It loads after the inline script.
-- `sfx.js` is the Sounds tab; `music.js` is the Music tab (the project's `Music/` folder, auditioning a track with the video, placing it on the Music track); `hub.js` is the Cutnote Hub (project manager) and the header's Editor/Hub menu.
+- `sfx.js` is the Sounds tab; `music.js` is the Music tab (the project's `Music/` folder, auditioning a track with the video, placing it on the Music track); `hub.js` is the Cutnote Hub (project manager) and the header's Editor/Hub menu; `changes.js` is the AI edits row and the edits bar (the `changes` an assistant logs).
 - Colours are CSS variables, with one set for dark and one for light. The canvas reads them through `readTheme()`, so never hard-code a colour in canvas code.
 - Edits are stored in source time (the version's own clock). The timeline shows program time, after the edits. `toE()` and `toS()` convert between the two.
 - Keep it dependency-free: no build step, no npm packages in the page.

@@ -35,6 +35,7 @@
     --tl-bg: #000000; --tl-ruler: #0a0a0a; --tl-grid: #121212; --tl-beyond: #050505; --tl-head: #0a0a0a; --tl-band: rgba(255,255,255,.02);
     --tl-tick: #333333; --tl-line: #1e1e1e; --tl-prog: #182235; --tl-edge: rgba(255,255,255,.18); --tl-label-bg: rgba(0,0,0,.6); --tl-label: #fff;
     --playhead: #ffffff; --cut: #ffcc00; --snap: #ffe066; --blade: #ff8070;
+    --chg-cut: #ff6b5e; --chg-add: #c6f432; --chg-text: #f5f5f5; --chg-audio: #ffa53d; --chg-timing: #4fb4ff; --chg-look: #b38cff; --chg-other: #8a8a8a;
   }
   [data-theme="light"] {
     color-scheme: light;
@@ -58,6 +59,7 @@
     --tl-bg: #fbfbfa; --tl-ruler: #f3f3f0; --tl-grid: #ececE8; --tl-beyond: #efefec; --tl-head: #f1f1ee; --tl-band: rgba(0,0,0,.022);
     --tl-tick: #c2c2bc; --tl-line: #e2e2de; --tl-prog: #c9d6ef; --tl-edge: rgba(0,0,0,.16); --tl-label-bg: rgba(255,255,255,.85); --tl-label: #16171a;
     --playhead: #16171a; --cut: #e0a800; --snap: #d4a000; --blade: #ec5f55;
+    --chg-cut: #e2483c; --chg-add: #6c9a00; --chg-text: #3a3d44; --chg-audio: #d97a00; --chg-timing: #1f86d6; --chg-look: #7d55e0; --chg-other: #8a8f96;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
@@ -138,8 +140,55 @@
   #frame { position: relative; background: var(--frame-bg); border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), var(--shadow); flex: none; }
   #frame > * { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   #frame video { object-fit: contain; background: var(--frame-bg); }
+
+  /* the AI edits bar (changes.js): what the assistant changed in this version, in order. Scroll it, click one to jump there */
+  #chgBar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 21; width: min(760px, calc(100% - 120px)); min-width: min(320px, calc(100% - 24px));
+    display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 8px 10px; border-radius: 14px; background: var(--bn-bg); color: var(--bn-ink); border: 1px solid var(--bn-line);
+    box-shadow: var(--shadow); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
+    animation: cbIn .34s cubic-bezier(.22,1,.36,1); transition: opacity .3s ease; }
+  #chgBar[hidden], #chgPill[hidden] { display: none; }
+  #chgBar.quiet { opacity: .38; }
+  @keyframes cbIn { from { opacity: 0; transform: translate(-50%, -10px) scale(.98); } }
+  #chgBar .cb-top { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+  #chgBar .cb-ttl { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; font-size: 12.5px; white-space: nowrap; }
+  #chgBar .cb-ttl svg, #chgPill svg { width: 13px; height: 13px; color: var(--accent); flex: none; }
+  #chgBar .cb-n { color: var(--dim); font-size: 11.5px; }
+  #chgBar .cb-sp { display: none; }
+  #chgBar .cb-kinds { flex: 1 1 auto; display: flex; gap: 4px; flex-wrap: wrap; min-width: 0; padding-top: 1px; }
+  #chgBar .cb-nav { flex: none; display: flex; gap: 2px; }
+  #chgBar .cb-k { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--bn-line); background: transparent;
+    font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: pointer; color: var(--faint); opacity: .7; transition: opacity .15s, background .15s, color .15s; }
+  #chgBar .cb-k.on { color: var(--bn-ink); opacity: 1; background: color-mix(in srgb, var(--bn-ink) 6%, transparent); }
+  #chgBar .cb-k:not(.on) .cb-sh { filter: grayscale(1); opacity: .5; }
+  #chgBar .cb-k:hover { opacity: 1; }
+  #chgBar .cb-c { color: var(--dim); font-weight: 500; font-size: 11px; }
+  .cb-sh { width: 11px; height: 11px; flex: none; }
+  #chgBar .cb-ib { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--dim); cursor: pointer; transition: background .12s, color .12s; }
+  #chgBar .cb-ib:hover:not(:disabled) { background: color-mix(in srgb, var(--bn-ink) 9%, transparent); color: var(--bn-ink); }
+  #chgBar .cb-ib:disabled { opacity: .35; cursor: default; }
+  #chgBar .cb-ib svg { width: 14px; height: 14px; }
+  #chgBar .cb-strip { display: flex; gap: 5px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; padding: 1px 1px 3px; scrollbar-width: thin;
+    --fl: 0px; --fr: 0px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent); }
+  #chgBar .cb-chip { flex: none; scroll-snap-align: center; display: inline-flex; align-items: center; gap: 6px; max-width: 260px; height: 28px; padding: 0 10px 0 8px; border-radius: 9px;
+    border: 1px solid var(--bn-line); background: color-mix(in srgb, var(--bn-ink) 3%, transparent); font-size: 12px; cursor: pointer; transition: background .15s, border-color .15s; }
+  #chgBar .cb-chip:hover { background: color-mix(in srgb, var(--bn-ink) 8%, transparent); }
+  #chgBar .cb-chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  #chgBar .cb-t { color: var(--dim); font-size: 11px; flex: none; }
+  #chgBar .cb-w { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #chgBar .cb-empty { font-size: 12px; color: var(--dim); padding: 5px 2px; }
+  #chgBar .cb-det { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12.5px; line-height: 1.45; padding: 2px 2px 0; }
+  #chgBar .cb-det[hidden] { display: none; }
+  #chgBar .cb-dk { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--bn-ink); white-space: nowrap; align-self: center; }
+  #chgBar .cb-dt { color: var(--dim); font-size: 11.5px; white-space: nowrap; }
+  #chgBar .cb-dw { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+  #chgBar .cb-why { color: var(--dim); }
+  #chgPill { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 21; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px;
+    border-radius: 999px; border: 1px solid var(--bn-line); background: var(--bn-bg); color: var(--bn-ink); box-shadow: var(--shadow-sm); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer;
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); animation: cbIn .3s cubic-bezier(.22,1,.36,1); transition: transform .15s; }
+  #chgPill:hover { transform: translateX(-50%) scale(1.03); }
+  @media (prefers-reduced-motion: reduce) { #chgBar, #chgPill { animation: none; } #banners { transition: none; } }
   /* banners: toast(msg, {kind}) — small notes that slide in at the top of the player, stack, and close by themselves or with × */
-  #banners { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 20; width: min(520px, calc(100% - 120px)); min-width: min(280px, calc(100% - 24px));
+  #banners { position: absolute; top: calc(12px + var(--chg-h, 0px)); transition: top .26s cubic-bezier(.22,1,.36,1); left: 50%; transform: translateX(-50%); z-index: 20; width: min(520px, calc(100% - 120px)); min-width: min(280px, calc(100% - 24px));
     display: flex; flex-direction: column; align-items: center; pointer-events: none; }
   .bn-w { display: grid; grid-template-rows: 0fr; width: 100%; transition: grid-template-rows .26s cubic-bezier(.22,1,.36,1); }
   .bn-w.in { grid-template-rows: 1fr; }
@@ -1176,11 +1225,12 @@ $("#approve").onclick = async () => {
     if (open && !confirm(open + " notes are still open on " + c.label + ". Approve it for render anyway?")) return;
   }
   const data = await api("/api/notes", { op: a && a.current ? "unapprove" : "approve", comp: c.id, label: c.label });
-  const d = await api("/api/notes"); S.notes = d.notes || []; S.approved = d.approved || {}; S.allEdits = d.edits || {}; renderNotes();
+  const d = await api("/api/notes"); S.notes = d.notes || []; S.approved = d.approved || {}; S.allEdits = d.edits || {}; S.changes = d.changes || {}; renderNotes();
   toast(S.approved[c.id] ? c.label + " approved for render" : "Approval withdrawn");
 };
 function renderNotes() {
   renderApprove();
+  if (window.Chg) Chg.sync();   // the AI edits logged on this version (changes.js)
   const list = visibleNotes(), box = $("#notes");
   const open = S.notes.filter(n => n.status !== "done" && (!S.comp || n.comp === S.comp.id)).length;
   $("#count").textContent = open; $("#count").classList.toggle("hot", open > 0);
@@ -1209,7 +1259,7 @@ function renderNotes() {
 }
 async function noteOp(op, note) {
   const data = await api("/api/notes", { op, note });
-  S.notes = data.notes || []; S.approved = data.approved || {}; S.allEdits = data.edits || {}; renderNotes(); draw();
+  S.notes = data.notes || []; S.approved = data.approved || {}; S.allEdits = data.edits || {}; S.changes = data.changes || {}; renderNotes(); draw();
   const st = await api("/api/stat"); S.notesMtime = st.__notes;
 }
 function startNote() {
@@ -1862,6 +1912,10 @@ document.addEventListener("keydown", e => {
     const n = k === "]" ? ns.find(n => n.t > S.t + 0.02) : [...ns].reverse().find(n => n.t < S.t - 0.02);
     if (n) { pause(); S.sel = n.id; seek(n.t); renderNotes(); }
   }
+  // AI edits (changes.js)
+  else if (k === "," || k === "<") Chg.step(-1);
+  else if (k === "." || k === ">") Chg.step(1);
+  else if (K === "e" && !e.shiftKey) Chg.toggleBar();
   else if (k === "?") { e.preventDefault(); help(true); }
 });
 /* ---------- the keyboard shortcuts sheet (?) ----------
@@ -1876,6 +1930,7 @@ const HELP = [
     ["Duplicate", ["⌘D"]], ["Export cut (video files)", ["⌘E"]], ["Snapping on / off", ["S"]], ["Deselect", ["Esc"]]]]],
   [["Notes and drawing", [["New note", ["N", "M"]], ["Previous / next note", ["[", "]"]], ["Scribble", ["P"]], ["Box", ["R"]], ["Show / hide drawings", ["H"]], ["Delete a selected mark", ["⌫"]],
     ["Move an overlay (hold ⇧ to keep it straight)", ["drag it"]], ["Move without snapping to guides", ["hold", "⌥"]], ["Resize an overlay", ["drag a corner"]], ["Change its text", ["double-click"]]]],
+   ["AI edits", [["Previous / next edit", [",", "."]], ["Show / tuck the edits bar", ["E"]]]],
    ["View", [["Light / dark mode", ["⇧D"]], ["Hide / show the sidebar", ["⇧\\"]], ["This sheet", ["?"]]]]],
 ];
 const KEYNAME = { "Space": " ", "←": "ArrowLeft", "→": "ArrowRight", "↑": "ArrowUp", "↓": "ArrowDown", "Esc": "Escape", "⌫": "Backspace", "⏎": "Enter", "−": "-", "⌘": "Meta", "⌥": "Alt", "⇧": "Shift", "Home": "Home", "End": "End" };
@@ -1989,9 +2044,9 @@ async function poll() {
       if (m && S.mtime && m > S.mtime + 0.001) {
         const info = await api("/api/info"); S.info = info; fillComps();
         await loadComp(S.comp.id, true); toast("Rebuilt: reloaded at " + fmt(S.t));
-        const d = await api("/api/notes"); S.notes = d.notes || []; S.approved = d.approved || {}; S.allEdits = d.edits || {}; renderNotes();
+        const d = await api("/api/notes"); S.notes = d.notes || []; S.approved = d.approved || {}; S.allEdits = d.edits || {}; S.changes = d.changes || {}; renderNotes();
       }
-      if (st.__notes !== S.notesMtime) { S.notesMtime = st.__notes; const d = await api("/api/notes"); S.notes = d.notes || []; S.approved = d.approved || {}; S.allEdits = d.edits || {}; renderNotes(); tlSync(); draw(); }
+      if (st.__notes !== S.notesMtime) { S.notesMtime = st.__notes; const d = await api("/api/notes"); S.notes = d.notes || []; S.approved = d.approved || {}; S.allEdits = d.edits || {}; S.changes = d.changes || {}; renderNotes(); tlSync(); draw(); }
     }
     $("#live").style.opacity = 1;
   } catch { $("#live").style.opacity = .3; }
@@ -2129,7 +2184,7 @@ async function init() {
   if (!S.info.hf) err("HyperFrames player not found on this Mac. Run `npx hyperframes --version` once, then reload.");
   fillComps(); fmtItems();
   if (!S.info.comps.length) err("No compositions or video files found in " + (S.info.root || S.info.video) + ".");
-  const d = await api("/api/notes"); S.notes = d.notes || []; S.approved = d.approved || {}; S.allEdits = d.edits || {};
+  const d = await api("/api/notes"); S.notes = d.notes || []; S.approved = d.approved || {}; S.allEdits = d.edits || {}; S.changes = d.changes || {};
   const st = await api("/api/stat"); S.notesMtime = st.__notes;
   const last = store.get("hfr:" + S.info.video);
   await loadComp(S.info.comps.some(c => c.id === last) ? last : (S.info.comps[0] || {}).id);
@@ -2151,6 +2206,7 @@ document.addEventListener("DOMContentLoaded", init);
 <script src="/clipfx.js"></script>
 <script src="/sfx.js"></script>
 <script src="/music.js"></script>
+<script src="/changes.js"></script>
 <script src="/hub.js"></script>
 <script src="/update.js"></script>
 </body>

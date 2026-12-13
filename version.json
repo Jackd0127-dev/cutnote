@@ -1,8 +1,11 @@
 {
-  "version": "2.1.0",
-  "date": "12 Dec 2026",
+  "version": "2.2.0",
+  "date": "13 Dec 2026",
   "notes": [
-    "Find Paper Stickers in Library under Photos & media. Choose from eight full-screen animations and nine transparent overlays.",
-    "Resize stickers, adjust their height and drag the timeline edge to fit the movement to your edit."
+    "See every AI edit: when your assistant makes a new version, each change it made is marked on its own AI edits row in the timeline.",
+    "A shape and colour for each kind: cuts, added clips, text, sound, timing and look each have their own mark, so you can tell them apart at a glance.",
+    "Step through the changes: the edits bar at the top of the player lists them in order. Click one, or press , and . to jump the video and timeline straight there.",
+    "Filter and tuck away: switch whole kinds of edit off, or press E to tuck the bar into a small pill. It fades while the video plays and lights up each edit as you pass it.",
+    "Softer snapping: with Snap on, the blade eases onto the playhead when you cut close to it, and the line shows exactly where the cut will land."
   ]
 }
