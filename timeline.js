@@ -86,8 +86,11 @@ const TL = {
   tool: "select", wave: store.get("hfr:wave") === "1", snap: store.get("hfr:snap") !== "0", magnet: store.get("hfr:magnet") !== "0", follow: store.get("hfr:follow") !== "0", strip: store.get("hfr:strip") !== "0", sel: null, drag: null, hist: [], fut: [], playSeg: null,
   h: Math.max(200, Math.min(640, +(store.get("hfr:tlh") || 300))), media: null, img: null, pending: null, lanes: [], geom: null,
 };
-const G = 112, RULER = 24, NOTES_H = 18, PROG_H = 58, WAVE_H = 30, ROW_H = 22, CAP_H = 18, SFX_H = 16, EDGE = 7;
+const G = 112, RULER = 24, NOTES_H = 18, CHG_H = 18, PROG_H = 58, WAVE_H = 30, ROW_H = 22, CAP_H = 18, SFX_H = 16, EDGE = 7;
 const clone = o => JSON.parse(JSON.stringify(o));
+// the AI edits row (changes.js) sits under the Notes row, only on a version that has logged edits
+const chgH = () => (window.Chg && Chg.has() ? CHG_H : 0);
+const LANES_TOP = () => RULER + NOTES_H + chgH();
 const BLADE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="#000" stroke-width="4" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></g><g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></g></svg>')}") 12 12, crosshair`;
 
 /* ---------- the edit model ---------- */
@@ -1242,7 +1245,7 @@ function draw() {
   ctx.font = "10px -apple-system, system-ui, sans-serif"; ctx.textBaseline = "alphabetic";
 
   // lanes
-  let y = RULER + NOTES_H + 4; const geom = [];
+  let y = LANES_TOP() + 4; const geom = [];
   for (const ln of TL.lanes) { geom.push({ ln, y, h: ln.h }); y += ln.h + 3; }
   TL.geom = geom;
   ctx.save(); ctx.beginPath(); ctx.rect(G, 0, w - G, h); ctx.clip();
@@ -1292,6 +1295,7 @@ function draw() {
     ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x - 5, ny + 2); ctx.lineTo(x + 5, ny + 2); ctx.lineTo(x, ny + NOTES_H - 1); ctx.fill();
     if (S.sel === n.id) { ctx.strokeStyle = TC.playhead; ctx.lineWidth = 1.5; ctx.stroke(); ctx.lineWidth = 1; }
   }
+  if (window.Chg && chgH()) Chg.paint(h);   // AI edits: their markers, and the picked one's band down every track
   // drag ghosts: insertion marker for reorder, snap line
   const d = TL.drag;
   if (d && d.kind === "segmove" && d.moved) {
@@ -1303,7 +1307,12 @@ function draw() {
   // where a dragged sound will land
   if (TL.dropE != null) { ctx.fillStyle = (TL.musicDrop ? TC.music : TC.sfx) || "#ffa53d"; ctx.fillRect(X(TL.dropE) - 1, RULER, 2, h); }
   // razor preview
-  if (TL.tool === "razor" && TL.hoverX != null && TL.hoverX > G) { ctx.strokeStyle = TC.blade; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(TL.hoverX + .5, RULER); ctx.lineTo(TL.hoverX + .5, h); ctx.stroke(); }
+  // razor preview: the line shows where the cut will really land, so it eases onto the playhead (or a cut) when snapping is on
+  if (TL.tool === "razor" && TL.hoverX != null && TL.hoverX > G) {
+    const sn = snapE(T(TL.hoverX)), bx = sn.s != null ? Math.round(X(sn.E)) : TL.hoverX;
+    ctx.strokeStyle = sn.s != null ? TC.snap : TC.blade; ctx.lineWidth = sn.s != null ? 2 : 1.5; ctx.beginPath(); ctx.moveTo(bx + .5, RULER); ctx.lineTo(bx + .5, h); ctx.stroke(); ctx.lineWidth = 1;
+    if (sn.s != null) { ctx.fillStyle = TC.snap; ctx.beginPath(); ctx.moveTo(bx - 4.5, RULER); ctx.lineTo(bx + 5.5, RULER); ctx.lineTo(bx + .5, RULER + 6); ctx.fill(); }
+  }
   ctx.restore();
   if (window.LibDrawer) LibDrawer.paintLane();
   tlSelSync();
@@ -1336,6 +1345,7 @@ function draw() {
   };
   const noteCount = S.notes.filter(n => S.comp && n.comp === S.comp.id && n.status !== "done").length;
   head(RULER + 2, NOTES_H, TC.fix, "Notes" + (noteCount ? " · " + noteCount : ""));
+  if (chgH()) head(RULER + NOTES_H + 2, CHG_H - 2, TC.accent, Chg.headLabel());
   for (const g of geom) {
     const t = g.ln.type, col = t === "prog" ? TC.video : t === "wave" ? TC.audio : t === "cap" ? TC.cap : t === "lib" ? "#39ff88" : t === "sfx" ? TC.sfx : TC[t] || TC.dim;
     const sub2 = t === "prog" ? (segs().length > 1 ? segs().length + " pieces" : "1 piece") : "";
@@ -1546,6 +1556,7 @@ function drawFades(it, x0, x1, g) {
 function hitAt(x, y) {
   if (y < RULER) return { zone: "ruler" };
   if (y < RULER + NOTES_H + 2) return { zone: "notes" };
+  if (chgH() && y < LANES_TOP() + 2) return { zone: "chg" };
   const g = (TL.geom || []).find(g => y >= g.y - 1 && y < g.y + g.h + 2); if (!g) return { zone: "empty" };
   const E = T(x);
   if (g.ln.type === "prog" || g.ln.type === "wave") {
@@ -1572,12 +1583,16 @@ function hitAt(x, y) {
   }
   return { zone: "empty", g };
 }
+// soft snapping: within a few pixels a cut, trim or drag lands on the playhead, a cut, the ends or a clip edge.
+// The playhead pulls a little harder and from a little further, so a cut made "about here" lands exactly where you are.
 function snapE(E, ignore) {
   if (!TL.snap) return { E, s: null };
-  const tol = 8 / (cv.clientWidth - G) * S.view.len, cands = [toE(S.t), 0, progDur(), ...segStarts()];
+  const px = S.view.len / Math.max(1, cv.clientWidth - G), P = toE(S.t), cands = [0, progDur(), ...segStarts()];
   for (const c of allClips()) if (!ignore || c.key !== ignore) { const e = eff(c); if (!e.del) for (const [a, b] of spansOf(c, e)) cands.push(a, b); }
-  let best = null; for (const c of cands) if (Math.abs(c - E) <= tol && (!best || Math.abs(c - E) < Math.abs(best - E))) best = c;
-  return best == null ? { E, s: null } : { E: best, s: best };
+  let best = null, bd = Infinity, ph = false;
+  const dP = Math.abs(P - E); if (dP <= 13 * px) { best = P; bd = dP * 0.55; ph = true; }   // the playhead wins unless something is clearly closer
+  for (const c of cands) { const d = Math.abs(c - E); if (d <= 8 * px && d < bd) { best = c; bd = d; ph = false; } }
+  return best == null ? { E, s: null } : { E: best, s: best, ph };
 }
 function cutNear(x) { const st = segStarts(); let best = null, bd = 10; for (let i = 1; i < st.length; i++) { const d = Math.abs(X(st[i]) - x); if (d < bd) { bd = d; best = i; } } return best; }
 function iconAt(x, y) {
@@ -1598,11 +1613,12 @@ cv.addEventListener("pointerdown", e => {
     const hit = S.notes.filter(n => S.comp && n.comp === S.comp.id && (n.status !== "done" || showDone())).find(n => Math.abs(X(toE(n.t)) - x) < 7);
     if (hit) { S.sel = hit.id; pause(); seek(hit.t); renderNotes(); const el = document.querySelector(`.note[data-id="${hit.id}"]`); el && el.scrollIntoView({ block: "nearest" }); return; }
   }
+  if (h.zone === "chg") { const i = Chg.at(x); if (i != null) Chg.go(i); return; }
   if (TL.tool === "razor" && y >= RULER) {
     if (h.zone === "clip" && h.c.type === "music") { TL.sel = { kind: "clip", key: h.c.key }; musicSplit(h.c.sfx, snapE(T(x), h.c.key).E); return; }   // the blade on music cuts the music
     tlSplitAt(snapE(T(x)).E); return;
   }
-  if (TL.tool === "roll" && y >= RULER + NOTES_H) {
+  if (TL.tool === "roll" && y >= LANES_TOP()) {
     const k = cutNear(x);
     if (k == null) { toast("Roll: drag a cut between two footage pieces (split first)"); return; }
     if (!canEdit()) return;
@@ -1647,7 +1663,8 @@ function tlCursor(x, y, h, hc) {
   h = h || hitAt(x, y);
   if (hc === undefined) hc = TL.tool === "roll" ? cutNear(x) : null;
   return x < G ? "default" : TL.tool === "razor" && y >= RULER ? BLADE_CURSOR
-    : TL.tool === "roll" && y >= RULER + NOTES_H ? (hc != null ? "col-resize" : "not-allowed")
+    : h.zone === "chg" ? (Chg.at(x) != null ? "pointer" : "default")
+    : TL.tool === "roll" && y >= LANES_TOP() ? (hc != null ? "col-resize" : "not-allowed")
     : TL.tool === "slip" && (h.zone === "seg" || (h.zone === "clip" && h.c.sfx)) ? "ew-resize"
     : h.zone === "ruler" ? "col-resize" : h.zone === "notes" ? "pointer"
     : (h.zone === "seg" || h.zone === "clip") ? (h.edge === "L" || h.edge === "R" ? "ew-resize" : "pointer") : "default";
@@ -1669,6 +1686,8 @@ cv.addEventListener("pointermove", e => {
     let label = x >= G ? fmt(T(x)) : "";
     if (h.zone === "clip") { const ee = eff(h.c); label += "  ·  " + h.c.id + (h.c.text ? ": " + h.c.text : "") + (h.c.sfx ? "  (" + h.c.sfx.dur.toFixed(2) + (h.c.type === "music" ? " s of music, from " + fmt(h.c.sfx.off || 0) + " in the track)" : " s sound)") : "  (" + fmt(ee.start) + "–" + fmt(ee.end) + " source)") + (ee.del ? "  removed" : ""); }
     if (h.zone === "seg") { const s = segs()[h.i]; label += "  ·  footage " + fmt(s.in) + "–" + fmt(s.out) + " (" + segLen(s).toFixed(2) + " s" + (spOf(s) !== 1 ? " at " + spOf(s) + "×" : "") + ")"; }
+    if (h.zone === "chg") { const i = Chg.at(x); if (i != null) label = Chg.hoverLabel(i); }
+    if (TL.tool === "razor" && TL.snap && x >= G) { const sn = snapE(T(x)); if (sn.s != null) label = fmt(sn.E) + (sn.ph ? "  ·  cuts at the playhead" : "  ·  cuts on the snap line"); }
     hv.textContent = label; hv.style.display = label ? "block" : "none";
     hv.style.left = Math.min(x + 12, cv.clientWidth - hv.offsetWidth - 4) + "px";
     if (TL.tool === "razor") draw();
