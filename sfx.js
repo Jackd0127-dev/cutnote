@@ -11,7 +11,7 @@
   #pSfx .sx-list { display: grid; gap: 6px; }
   /* rings are inset so the scroll box and the sticky section headings can never cut them off */
   .sx-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto 30px; align-items: center; gap: 10px; padding: 7px; border-radius: 11px;
-    background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); cursor: grab; user-select: none; transition: box-shadow .15s, background .15s; }
+    background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); cursor: default; user-select: none; transition: box-shadow .15s, background .15s; }
   .sx-row:hover { box-shadow: inset 0 0 0 1.5px var(--line-2); background: color-mix(in srgb, var(--ink) 3%, var(--panel)); }
   .sx-row.playing { box-shadow: inset 0 0 0 1.5px var(--accent-text); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
   .sx-play { position: relative; width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; cursor: pointer;

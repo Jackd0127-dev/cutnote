@@ -1,11 +1,9 @@
 {
-  "version": "2.3.0",
+  "version": "2.3.1",
   "date": "13 Dec 2026",
   "notes": [
-    "Clip panel: select any clip and its settings slide open in the sidebar, showing only what that kind of clip can change.",
-    "Blur private info: drag the Blur tool over a face, a name or an email to blur it out, live in the player and in Export cut.",
-    "Latest AI edits: the timeline marks only the newest round of changes; the edits bar still lists every round.",
-    "Zoom into the video: pinch over the player to zoom around your cursor and scroll to look around. Press 0 to fit.",
-    "Sharper tools: an Arrow tool, square or round boxes, a blade that snips, 2.5× and 3× speeds, and tracks that scroll."
+    "Blur as you drag: the Blur tool blurs the area live while you drag it out, so you see exactly what it hides.",
+    "Calmer cursor: the timeline keeps a normal pointer, and the hand only closes while you're holding a clip.",
+    "Tidier drawing tools: even spacing, smaller colour dots and a ring round the chosen one."
   ]
 }

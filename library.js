@@ -37,7 +37,7 @@
   .lp-sec { position: sticky; top: 0; z-index: 3; display: flex; align-items: baseline; gap: 6px; margin: 0 -12px; padding: 14px 14px 8px; background: var(--panel); font-size: 12px; font-weight: 700; color: var(--ink); }
   .lp-sec span { font-weight: 500; color: var(--faint); }
   .lp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .lp-card { position: relative; border-radius: 12px; cursor: grab; user-select: none; }
+  .lp-card { position: relative; border-radius: 12px; cursor: default; user-select: none; }
   .lp-card .pv { position: relative; width: 100%; aspect-ratio: 4/3; border-radius: 11px; overflow: hidden; background: var(--panel-2); box-shadow: 0 0 0 1px var(--line); transition: box-shadow .15s; pointer-events: none; }
   .lp-card:hover .pv { box-shadow: 0 0 0 1.5px var(--line-2), 0 8px 22px rgba(0,0,0,.12); }
   .lp-card:active { cursor: grabbing; }
@@ -50,7 +50,7 @@
     box-shadow: 0 4px 12px rgba(0,0,0,.2); opacity: 0; transform: scale(.85); transition: opacity .15s, transform .15s; }
   .lp-card:hover .add, .lp-card .add:focus-visible { opacity: 1; transform: none; }
   .lp-list { display: grid; gap: 10px; }
-  .lp-row { position: relative; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); cursor: grab; background: var(--panel); transition: box-shadow .15s; }
+  .lp-row { position: relative; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); cursor: default; background: var(--panel); transition: box-shadow .15s; }
   .lp-row:hover { box-shadow: 0 0 0 1.5px var(--line-2), 0 8px 22px rgba(0,0,0,.1); }
   .lp-row .pv { width: 100%; aspect-ratio: 2.2/1; pointer-events: none; }
   .lp-row .foot { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; }
@@ -166,7 +166,7 @@
   .lb-h.nw { left: 0; top: 0; cursor: nwse-resize; } .lb-h.ne { left: 100%; top: 0; cursor: nesw-resize; }
   .lb-h.sw { left: 0; top: 100%; cursor: nesw-resize; } .lb-h.se { left: 100%; top: 100%; cursor: nwse-resize; }
 
-  .lb-chip { position: absolute; left: -2px; bottom: calc(100% + 6px); max-width: 280px; pointer-events: auto; cursor: grab; display: flex; align-items: center; gap: 6px; padding: 4px 9px 4px 7px;
+  .lb-chip { position: absolute; left: -2px; bottom: calc(100% + 6px); max-width: 280px; pointer-events: auto; cursor: default; display: flex; align-items: center; gap: 6px; padding: 4px 9px 4px 7px;
     border-radius: 9px; background: ${NEON}; color: #04210f; font-size: 11px; font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
   .lb-chip:active { cursor: grabbing; }
   .lb-chip i { font-style: normal; font-weight: 600; opacity: .8; }
@@ -177,7 +177,7 @@
   #libLane { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
   .ll-band { position: absolute; top: 24px; bottom: 0; background: rgba(57,255,136,.10); border-left: 1.5px solid rgba(57,255,136,.7); border-right: 1.5px solid rgba(57,255,136,.7); }
   .ll-band.cap { background: rgba(255,63,216,.05); border-color: rgba(255,63,216,.55); }
-  .ll-blk { position: absolute; pointer-events: auto; cursor: grab; display: flex; align-items: center; gap: 6px; padding: 0 22px 0 8px; border-radius: 6px;
+  .ll-blk { position: absolute; pointer-events: auto; cursor: default; display: flex; align-items: center; gap: 6px; padding: 0 22px 0 8px; border-radius: 6px;
     background: #c6f432; color: #141a00; font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden; }
   .ll-blk.cap { background: #f3a6e6; color: #3a0632; cursor: pointer; }
   .ll-blk:active { cursor: grabbing; }

@@ -1772,7 +1772,7 @@ function tlCursor(x, y, h, hc) {
     : TL.tool === "roll" && y >= LANES_TOP() ? (hc != null ? "col-resize" : "not-allowed")
     : TL.tool === "slip" && (h.zone === "seg" || (h.zone === "clip" && h.c.sfx)) ? "ew-resize"
     : h.zone === "ruler" ? "col-resize" : h.zone === "notes" ? "pointer"
-    : (h.zone === "seg" || h.zone === "clip") ? (h.edge === "L" || h.edge === "R" ? "ew-resize" : TL.drag ? "grabbing" : "grab") : "default";
+    : (h.zone === "seg" || h.zone === "clip") ? (h.edge === "L" || h.edge === "R" ? "ew-resize" : TL.drag ? "grabbing" : "default") : "default";
 }
 cv.addEventListener("pointermove", e => {
   const x = e.offsetX, y = e.offsetY, d = TL.drag;
@@ -1927,7 +1927,7 @@ cv.addEventListener("pointerleave", () => { $("#hover").style.display = "none"; 
 function hoverMsg(x, m) { const hv = $("#hover"); hv.textContent = m; hv.style.display = "block"; hv.style.left = Math.min(x + 12, cv.clientWidth - hv.offsetWidth - 4) + "px"; }
 function endDrag(e) {
   const d = TL.drag; if (!d) return; TL.drag = null;
-  if (e && e.offsetX != null) cv.style.cursor = tlCursor(e.offsetX, e.offsetY);   // grab / grabbing ends with the drag
+  if (e && e.offsetX != null) cv.style.cursor = tlCursor(e.offsetX, e.offsetY);   // the closed hand ends with the drag
   if (TL.needSync) setTimeout(tlSync, 0);
   if (d.kind === "scrub") return;   // dragging the playhead leaves the video paused where you let go
   if (!d.moved || d.kind === "click") { if (d.E0 != null) seekE(d.E0); draw(); return; }   // a click: select + move the playhead there
