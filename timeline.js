@@ -83,7 +83,7 @@ const CutSnap = (() => {
 window.CutSnap = CutSnap;
 
 const TL = {
-  tool: "select", wave: store.get("hfr:wave") === "1", snap: store.get("hfr:snap") !== "0", magnet: store.get("hfr:magnet") !== "0", follow: store.get("hfr:follow") !== "0", strip: store.get("hfr:strip") !== "0", sel: null, drag: null, hist: [], fut: [], playSeg: null,
+  tool: "select", wave: store.get("hfr:wave") === "1", snap: store.get("hfr:snap") !== "0", magnet: store.get("hfr:magnet") !== "0", follow: store.get("hfr:follow") !== "0", strip: store.get("hfr:strip") !== "0", ink: store.get("hfr:ink") !== "0", sel: null, drag: null, hist: [], fut: [], playSeg: null,
   h: Math.max(200, Math.min(640, +(store.get("hfr:tlh") || 300))), media: null, img: null, pending: null, lanes: [], geom: null,
 };
 const G = 112, RULER = 24, NOTES_H = 18, CHG_H = 18, PROG_H = 58, WAVE_H = 30, ROW_H = 22, CAP_H = 18, SFX_H = 16, EDGE = 7;
@@ -314,7 +314,8 @@ const fmtOf = () => (S.ed && S.ed.format) || null;
 // REDO: "tl" | {undo, redo}: what ⇧⌘Z steps forward through. Any new edit clears it.
 const UNDO = [], REDO = [];
 const HIST = { busy: false };
-function tlBegin() { TL.hist.push(clone(S.ed || null)); if (TL.hist.length > 200) TL.hist.shift(); TL.fut = []; REDO.length = 0; UNDO.push("tl"); if (UNDO.length > 400) UNDO.shift(); }
+function tlBegin() { if (window.EdPeek && EdPeek.on) EdPeek.end();   // never edit while the edits panel shows "Before"
+  TL.hist.push(clone(S.ed || null)); if (TL.hist.length > 200) TL.hist.shift(); TL.fut = []; REDO.length = 0; UNDO.push("tl"); if (UNDO.length > 400) UNDO.shift(); }
 // record an edit that isn't part of S.ed (it undoes and redoes itself, maybe asynchronously)
 function histPush(step) { UNDO.push(step); if (UNDO.length > 400) UNDO.shift(); REDO.length = 0; TL.fut = []; tlStatus(); }
 function histDrop(step) { for (const L of [UNDO, REDO]) { const i = L.lastIndexOf(step); if (i >= 0) L.splice(i, 1); } tlStatus(); }
@@ -361,6 +362,7 @@ function tlUndo(fromStack) { if (!TL.hist.length) return; if (!fromStack) { cons
 function tlRedo(fromStack) { if (!TL.fut.length) return; if (!fromStack) { const k = REDO.lastIndexOf("tl"); if (k >= 0) REDO.splice(k, 1); } TL.hist.push(clone(S.ed || null)); UNDO.push("tl"); S.ed = TL.fut.pop(); TL.sel = null; FE.sel = null; libUnpick(); tlCommit(); toast("Redo"); }
 function tlSave() {
   if (!S.comp) return;
+  if (window.EdPeek && EdPeek.on) EdPeek.end(false);   // save the real edits, never the borrowed "Before"
   clearTimeout(TL.saveT);
   // capture everything now: the version may change before the timer fires
   const comp = S.comp.id, label = S.comp.label, kind = S.comp.kind;
@@ -383,6 +385,7 @@ function edPayload() { return { segments: seqEdited() ? clone(segs()) : null, cl
 function edFrom(srv) { return srv ? { segments: srv.segments ? clone(srv.segments) : null, clips: clone(srv.clips || {}), format: srv.format ? clone(srv.format) : null, frame: clone(srv.frame || {}), sfx: clone(srv.sfx || []), lanes: clone(srv.lanes || {}) } : null; }
 // called whenever notes are (re)loaded: adopt the server's edits for this version unless ours are still being saved
 function tlSync() {
+  if (window.EdPeek && EdPeek.on) EdPeek.end(false);
   if (!S.comp || TL.pending || TL.drag || (typeof IN !== "undefined" && IN.begun) || (window.SoundPanel && SoundPanel.begun) || window.CropOpen) { TL.needSync = true; return; }
   TL.needSync = false;
   const srv = (S.allEdits || {})[S.comp.id] || null;
@@ -525,7 +528,8 @@ function tlStatus() {
   const vid = S.comp && S.comp.kind === "video";
   el.textContent = n ? n + (n === 1 ? " edit" : " edits") + (vid ? " · not exported yet" : " · not in the build yet") : "No timeline edits";
   el.title = "";
-  el.dataset.tip = n ? "Click to go to each edit in turn. " + (vid ? "Export cut writes a new file next to the original" : "Ask Claude to bake these into a clean rebuild from the source footage") : "";
+  if (window.EdPanel) EdPanel.refresh();
+  el.dataset.tip = n ? "Click to see every edit, and each one before and after. " + (vid ? "Export cut writes a new file next to the original" : "Ask Claude to bake these into a clean rebuild from the source footage") : "";
   el.setAttribute("role", n ? "button" : ""); el.tabIndex = n ? 0 : -1;
   el.classList.toggle("on", !!n);
   $("#tlReset").style.display = n ? "" : "none";
@@ -2030,11 +2034,12 @@ const TLSET = [
   { k: "follow", label: "Follow the playhead", hint: "", sub: "The timeline scrolls while it plays" },
   { k: "strip", label: "Filmstrip thumbnails", hint: "", sub: "Frames from the footage on its track" },
   { k: "wave", label: "Audio waveform", hint: "", sub: "Show the footage's sound as its own track" },
+  { k: "ink", label: "Drawings on the video", hint: "", sub: "Notes' arrows, boxes and scribbles show as you play. Off: only the note you pick shows its drawing" },
 ];
 const tlSetGet = k => k === "loop" ? S.loop : TL[k];
 function tlSetToggle(k) {
   if (k === "loop") { $("#loop").click(); }
-  else { TL[k] = !TL[k]; store.set("hfr:" + k, TL[k] ? "1" : "0"); if (k === "follow") S.follow = TL.follow; if (k === "wave") layoutLanes(); }
+  else { TL[k] = !TL[k]; store.set("hfr:" + k, TL[k] ? "1" : "0"); if (k === "follow") S.follow = TL.follow; if (k === "wave") layoutLanes(); if (k === "ink") { inkSig = ""; drawInk(); } }
   if (k === "snap") toast(TL.snap ? "Snapping on" : "Snapping off");
   if (k === "magnet") toast(TL.magnet ? "Magnetic: clips stick to the footage" : "Magnetic off: clips keep their place in time");
   tlSetPaint(); draw();

@@ -1,9 +1,9 @@
 {
-  "version": "2.4.0",
+  "version": "2.5.0",
   "date": "13 Dec 2026",
   "notes": [
-    "Only the latest fixes on the timeline: older rounds stay in the sidebar, and each fix shows when it was done in a glowing reply box.",
-    "Jump to it: a note's pin opens and scrolls to its note, and the edits chip steps through each edit you made.",
-    "Note on any piece: + Note on a clip or on-frame element tags it in a new note. Zoom now goes from 10% to 1500%."
+    "Your edits, before and after: the edits chip opens a sidebar of every timeline edit; pick one to jump there and see the video without and with it.",
+    "Drawings on or off: a new timeline setting hides note drawings while you play back, showing only the note you pick.",
+    "Finer stepping and new icons: arrow keys move 0.01 s (Shift 0.1 s), and every clip type has a new tinted icon."
   ]
 }
