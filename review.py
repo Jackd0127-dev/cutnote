@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = next((d for d in (os.environ.get("CUTNOTE_LIBRARY"), os.path.join(HERE, "library"),
                         os.path.normpath(os.path.join(HERE, "..", "..", "library"))) if d and os.path.isdir(d)),
            os.path.join(HERE, "library"))
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 # updates: the published version.json on the main branch says what the newest version is and what changed
 REPO = "Jackd0127-dev/cutnote"
 UPDATE_URL = os.environ.get("CUTNOTE_UPDATE_URL", f"https://raw.githubusercontent.com/{REPO}/main/version.json")
@@ -426,6 +426,40 @@ class State:
             return None
         return music_probe(f, "wave")
 
+    # ---------- frame grabs ----------
+    def save_frame(self, body):
+        """Save one frame of a video file in the opened folder as a PNG in Frames/ (full resolution, never overwrites).
+        body: {src: path inside the folder, t: seconds into that file, name: optional plain name}"""
+        src = str(body.get("src") or "")
+        f = self.safe(src) if src else None
+        if not f or not os.path.isfile(f) or not f.lower().endswith(VIDEO_EXTS):
+            return 404, {"error": "That clip isn't a video file in this folder"}
+        try:
+            t = max(0.0, float(body.get("t") or 0))
+        except (TypeError, ValueError):
+            return 400, {"error": "bad time"}
+        base = re.sub(r"[^A-Za-z0-9 _()&',.-]+", " ", str(body.get("name") or os.path.splitext(os.path.basename(f))[0])).strip()[:80] or "Frame"
+        m, sec = int(t // 60), t - int(t // 60) * 60
+        stamp = f"{m}m{sec:05.2f}s"
+        out_dir = os.path.join(self.root, "Frames")
+        os.makedirs(out_dir, exist_ok=True)
+        out, n = None, 1
+        while out is None:
+            cand = os.path.join(out_dir, f"{base} - frame {stamp}{'' if n == 1 else f' ({n})'}.png")
+            try:
+                os.close(os.open(cand, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                out = cand
+            except FileExistsError:
+                n += 1
+        r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-ss", f"{t:.4f}", "-i", f, "-frames:v", "1", out], capture_output=True, text=True, timeout=60)
+        if r.returncode != 0 or not os.path.getsize(out):
+            try:
+                os.remove(out)
+            except OSError:
+                pass
+            return 500, {"error": "ffmpeg couldn't grab that frame"}
+        return 200, {"out": os.path.relpath(out, self.root)}
+
     # ---------- video export ----------
     def export_status(self, comp):
         j = EXPORTS.get(comp)
@@ -505,7 +539,21 @@ class State:
             sfx = [x for x in sfx if not (x.get("kind") == "ext" and not has_audio)]
             mute_main = bool((lanes.get("wave") or {}).get("mute") or (lanes.get("prog") or {}).get("mute"))
             parts = []
+            try:
+                n_, d_ = (st0.get("avg_frame_rate") or "30/1").split("/")
+                fps_ = max(1.0, min(240.0, float(n_) / float(d_ or 1)))
+            except (ValueError, ZeroDivisionError):
+                fps_ = 30.0
+
+            def num(v, lo, hi, dflt):
+                try:
+                    return min(hi, max(lo, float(v)))
+                except (TypeError, ValueError):
+                    return dflt
             for i, (a, b, sp, fx) in enumerate(segs):
+                L = (b - a) / sp   # how long this piece plays
+                fi = num(fx.get("fadeIn"), 0.0, L / 2, 0.0) if fx.get("fadeIn") else 0.0
+                fo = num(fx.get("fadeOut"), 0.0, L / 2, 0.0) if fx.get("fadeOut") else 0.0
                 vf = f"[0:v]trim=start={a:.6f}:end={b:.6f},setpts=PTS-STARTPTS"
                 if fx.get("rev"):
                     vf += ",reverse"
@@ -522,6 +570,19 @@ class State:
                         vf += f",drawbox=x={x_}:y={y_}:w={w_}:h={h_}:color=black:t=fill"
                 if abs(sp - 1) > 1e-3:
                     vf += f",setpts=PTS/{sp:.6f}" + (",fps=30" if sp < 1 else "")
+                tf = fx.get("tf") if isinstance(fx.get("tf"), dict) else None
+                if tf:   # the piece's own scale and position on the frame; black where it no longer covers
+                    sc = num(tf.get("s"), 0.1, 8.0, 1.0)
+                    parts.append(vf + f",scale=trunc(iw*{sc}/2)*2:trunc(ih*{sc}/2)*2[t{i}]")
+                    parts.append(f"color=c=black:s={sw}x{sh}:r={fps_:.3f}:d={L:.4f}[bg{i}]")
+                    vf = f"[bg{i}][t{i}]overlay=x=(W-w)/2+{num(tf.get('dx'), -1e5, 1e5, 0):.1f}:y=(H-h)/2+{num(tf.get('dy'), -1e5, 1e5, 0):.1f}:shortest=1,setsar=1"
+                if fx.get("op") is not None:   # opacity over black
+                    op = num(fx.get("op"), 0.0, 1.0, 1.0)
+                    vf += f",lutyuv=y='16+(val-16)*{op:.3f}':u='128+(val-128)*{op:.3f}':v='128+(val-128)*{op:.3f}'"
+                if fi:
+                    vf += f",fade=t=in:st=0:d={fi:.3f}"
+                if fo:
+                    vf += f",fade=t=out:st={max(0.0, L - fo):.3f}:d={fo:.3f}"
                 parts.append(vf + f"[v{i}]")
                 if has_audio:
                     af = f"[0:a]atrim=start={a:.6f}:end={b:.6f},asetpts=PTS-STARTPTS"
@@ -531,6 +592,12 @@ class State:
                         af += "," + atempo_chain(sp)
                     if fx.get("mute"):   # its audio was taken out onto the Audio track
                         af += ",volume=0"
+                    elif fx.get("vol") is not None:
+                        af += f",volume={num(fx.get('vol'), 0.0, 2.0, 1.0):.3f}"
+                    if fi:
+                        af += f",afade=t=in:st=0:d={fi:.3f}"
+                    if fo:
+                        af += f",afade=t=out:st={max(0.0, L - fo):.3f}:d={fo:.3f}"
                     parts.append(af + f"[a{i}]")
             ins = "".join(f"[v{i}]" + (f"[a{i}]" if has_audio else "") for i in range(len(segs)))
             parts.append(f"{ins}concat=n={len(segs)}:v=1:a={1 if has_audio else 0}[vc]" + ("[ac]" if has_audio else ""))
@@ -613,6 +680,32 @@ class State:
                 parts.append(f"{vin}scale=trunc(iw/2)*2:trunc(ih/2)*2[vo]")
             if (lanes.get("prog") or {}).get("hide"):   # footage switched off: keep the timing, show black
                 parts[-1] = parts[-1].replace("[vo]", ",drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill[vo]")
+            # blurs drawn over private things (Blur track): x/y/w/h are fractions of the frame as shown
+            ow, oh = (fm["w"] // 2 * 2, fm["h"] // 2 * 2) if fm else (sw // 2 * 2, sh // 2 * 2)
+            blurs = []
+            for x in e.get("sfx") or []:
+                if not isinstance(x, dict) or x.get("kind") != "blur":
+                    continue
+                if (clip_sw.get(f"sfx:{x.get('u')}") or {}).get("hide") or (lanes.get(f"blur:{x.get('row', 0)}") or {}).get("hide"):
+                    continue
+                at = to_prog(float(x.get("start", 0)))
+                if at is None or at >= total:
+                    continue
+                bx, by = int(num(x.get("x"), 0, 1, 0) * ow), int(num(x.get("y"), 0, 1, 0) * oh)
+                bw, bh = int(num(x.get("w"), 0, 1, 0) * ow) // 2 * 2, int(num(x.get("h"), 0, 1, 0) * oh) // 2 * 2
+                bw, bh = min(bw, ow - bx) // 2 * 2, min(bh, oh - by) // 2 * 2
+                if bw >= 4 and bh >= 4:
+                    blurs.append((at, min(total, at + float(x.get("dur", 0))), bx, by, bw, bh, x.get("shape") == "circle", num(x.get("amt"), 0.3, 2.5, 1.0)))
+            if blurs:
+                parts[-1] = parts[-1][:-len("[vo]")] + "[vb0]"
+                for k, (t0, t1, bx, by, bw, bh, rnd, amt) in enumerate(blurs):
+                    sig = max(2.0, 24 * amt * ow / 1080)   # the same strength the player shows
+                    chn = f"[bs{k}]crop={bw}:{bh}:{bx}:{by},gblur=sigma={sig:.1f}:steps=3"
+                    if rnd:   # round: keep only the ellipse inside the box
+                        chn += ",format=yuva444p,geq=lum='p(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='if(lte(pow((X-W/2)/(W/2),2)+pow((Y-H/2)/(H/2),2),1),255,0)'"
+                    parts.append(f"[vb{k}]split[vm{k}][bs{k}]")
+                    parts.append(chn + f"[bl{k}]")
+                    parts.append(f"[vm{k}][bl{k}]overlay=x={bx}:y={by}:enable='between(t,{t0:.3f},{t1:.3f})'" + ("[vo]" if k == len(blurs) - 1 else f"[vb{k + 1}]"))
             stem, n = os.path.splitext(f)[0], 1
             while out is None:   # reserve a fresh name; never overwrite
                 cand = f"{stem} (edited{'' if n == 1 else ' ' + str(n)}).mp4"
@@ -719,14 +812,63 @@ def music_probe(f, what):
         return v
 
 
+def stamp_rounds(data):
+    """AI edits come in rounds: the assistant edits, the person watches and leaves notes, the assistant edits again.
+    Each change an assistant logs under "changes" gets the round it belongs to ("round", plus "at" when it was first seen).
+    Changes without one join the latest round if that round started under 20 minutes ago and no note has been written
+    since; otherwise they start a new round. The timeline marks only the latest round; the edits bar lists them all."""
+    ch = data.get("changes")
+    if not isinstance(ch, dict):
+        return False
+    now = datetime.now()
+    stamp = now.isoformat(timespec="seconds")
+    last_note = max((str(n.get("created") or "") for n in data.get("notes") or [] if isinstance(n, dict)), default="")
+    changed = False
+    for arr in ch.values():
+        if not isinstance(arr, list):
+            continue
+        new = [x for x in arr if isinstance(x, dict) and not (isinstance(x.get("round"), int) and x["round"] > 0)]
+        if not new:
+            continue
+        fresh = {id(x) for x in new}
+        done = [x for x in arr if isinstance(x, dict) and id(x) not in fresh]
+        last = max((x["round"] for x in done), default=0)
+        last_at = min((str(x.get("at") or "") for x in done if x["round"] == last), default="")
+        join = False
+        if last and last_at:
+            try:
+                join = (now - datetime.fromisoformat(last_at)).total_seconds() < 1200 and last_note <= last_at
+            except ValueError:
+                join = False
+        for x in new:
+            x["round"] = last if join else last + 1
+            if not isinstance(x.get("at"), str):
+                x["at"] = stamp
+        changed = True
+    return changed
+
+
 def clean_sfx(items):
     """Sound effects placed on the timeline: [{u, id, name, file, start, dur, off, vol, row}] (times in source seconds).
-    kind "ext" is audio taken out of the footage; kind "music" is a track from the project's Music/ folder (file "Music/<name>")."""
+    kind "ext" is audio taken out of the footage; kind "music" is a track from the project's Music/ folder (file "Music/<name>").
+    kind "blur" is no sound at all: a part of the frame blurred out (x, y, w, h as fractions of the frame, square or circle)."""
     out = []
     for it in items if isinstance(items, list) else []:
         if not isinstance(it, dict):
             continue
         try:
+            if it.get("kind") == "blur":
+                fr = lambda k, lo=0.0: round(min(1.0, max(lo, float(it.get(k, 0) or 0))), 4)
+                b = {"u": str(it.get("u") or uuid.uuid4().hex[:8])[:16], "kind": "blur", "id": "blur", "name": "Blur", "file": "",
+                     "start": round(max(0.0, float(it.get("start", 0))), 4), "dur": round(max(0.05, float(it.get("dur", 3))), 4),
+                     "len": 36000, "off": 0, "vol": 1, "row": int(min(3, max(0, int(it.get("row", 0) or 0)))),
+                     "x": fr("x"), "y": fr("y"), "w": fr("w", 0.005), "h": fr("h", 0.005),
+                     "shape": "circle" if it.get("shape") == "circle" else "square",
+                     "amt": round(min(2.5, max(0.3, float(it.get("amt", 1) or 1))), 2)}
+                b["w"] = round(min(b["w"], 1 - b["x"]), 4); b["h"] = round(min(b["h"], 1 - b["y"]), 4)
+                if b["w"] > 0.002 and b["h"] > 0.002:
+                    out.append(b)
+                continue
             ext = it.get("kind") == "ext"   # audio taken out of the footage: plays the footage's own sound from `off`
             music = it.get("kind") == "music"   # a track from the project's Music/ folder
             f = "" if ext else str(it.get("file") or "")
@@ -814,7 +956,7 @@ def atempo_chain(sp):
 
 
 def clean_frame(fr):
-    """On-frame edits from the player: {element key: {dx, dy, s, text, was}} (canvas pixels, scale factor, new text)."""
+    """On-frame edits from the player: {element key: {dx, dy, s, op, text, was}} (canvas pixels, scale factor, opacity, new text)."""
     if not isinstance(fr, dict):
         return None
     out = {}
@@ -828,12 +970,15 @@ def clean_frame(fr):
                 x[n] = round(float(v), 4)
         if o.get("hide") is True:
             x["hide"] = True
+        v = o.get("op")
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v < 1:
+            x["op"] = round(float(v), 3)
         if isinstance(o.get("color"), str) and re.fullmatch(r"#[0-9a-fA-F]{6}", o["color"]):
             x["color"] = o["color"]
         for n in ("text", "was", "name"):
             if isinstance(o.get(n), str):
                 x[n] = o[n][:2000]
-        if x.get("dx") or x.get("dy") or x.get("s", 1) != 1 or "text" in x or x.get("hide") or x.get("color"):
+        if x.get("dx") or x.get("dy") or x.get("s", 1) != 1 or "text" in x or x.get("hide") or x.get("color") or "op" in x:
             out[k] = x
     return out or None
 
@@ -979,7 +1124,10 @@ def _drawing_md(n, st):
             if s.get("type") == "box":
                 x0, y0 = s["x"] * W, s["y"] * H
                 x1, y1 = x0 + s["w"] * W, y0 + s["h"] * H
-                out.append(f"    - {col} box: x {x0:.0f}–{x1:.0f}, y {y0:.0f}–{y1:.0f}")
+                out.append(f"    - {col} {'circle' if s.get('shape') == 'circle' else 'box'}: x {x0:.0f}–{x1:.0f}, y {y0:.0f}–{y1:.0f}")
+            elif s.get("type") == "arrow":
+                (ax, ay), (bx, by) = s["pts"][0], s["pts"][-1]
+                out.append(f"    - {col} arrow from ({ax * W:.0f}, {ay * H:.0f}) pointing at ({bx * W:.0f}, {by * H:.0f})")
             else:
                 xs = [p[0] * W for p in s["pts"]]
                 ys = [p[1] * H for p in s["pts"]]
@@ -1044,7 +1192,7 @@ class H(BaseHTTPRequestHandler):
         if path == "/version.json":   # this install's own release notes (the What's new screen reads them)
             with open(os.path.join(HERE, "version.json"), "rb") as f:
                 return self.send(200, f.read(), "application/json")
-        if path in ("/timeline.js", "/library.js", "/update.js", "/sfx.js", "/clipfx.js", "/music.js", "/changes.js"):
+        if path in ("/timeline.js", "/library.js", "/update.js", "/sfx.js", "/clipfx.js", "/clippanel.js", "/blurfx.js", "/music.js", "/changes.js"):
             with open(os.path.join(HERE, path[1:]), "rb") as f:
                 return self.send(200, f.read(), "text/javascript; charset=utf-8")
         if path == "/api/version":
@@ -1102,6 +1250,8 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/notes":
             with LOCK:
                 data = st.load()
+                if stamp_rounds(data):   # a new batch of AI edits: number its round, so the timeline marks only the latest
+                    st.save(data)
             # is each approval still for the current build?
             for rel, a in (data.get("approved") or {}).items():
                 f = st.safe(rel)
@@ -1134,7 +1284,7 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         u = urlparse(self.path)
         path = u.path
-        if path not in ("/api/notes", "/api/export", "/api/update", "/api/hub", "/api/hub/upload"):
+        if path not in ("/api/notes", "/api/export", "/api/update", "/api/hub", "/api/hub/upload", "/api/frame"):
             return self.send(404)
         org = self.headers.get("Origin")
         if org and urlparse(org).netloc != (self.headers.get("Host") or ""):
@@ -1165,8 +1315,11 @@ class H(BaseHTTPRequestHandler):
             return self.send(code, json.dumps(obj), "application/json")
         st = self.st   # one project for the whole request, even if the Hub switches meanwhile
         pj = self.headers.get("X-Cutnote-Project")
-        if pj and path in ("/api/notes", "/api/export") and pj != pid_of(st.video):
+        if pj and path in ("/api/notes", "/api/export", "/api/frame") and pj != pid_of(st.video):
             return self.send(409, json.dumps({"error": "This tab was showing another project: reloading"}), "application/json", extra={"X-Cutnote-Stale": "1"})
+        if path == "/api/frame":
+            code, obj = st.save_frame(body)
+            return self.send(code, json.dumps(obj), "application/json")
         if path == "/api/export":
             code, obj = st.export_start(body.get("comp", ""))
             return self.send(code, json.dumps(obj), "application/json")

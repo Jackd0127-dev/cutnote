@@ -275,6 +275,14 @@
     if (h.zone === "clip") {
       TL.sel = { kind: "clip", key: h.c.key }; draw();
       const c = h.c;
+      if (c.sfx && c.sfx.kind === "blur") {
+        const it = c.sfx, sq = it.shape !== "circle";
+        show(e.clientX, e.clientY, [...base, "-",
+          { t: "Square", ic: I.crop, on: sq, do: () => BlurFx.setShape(it, "square") },
+          { t: "Circle", ic: I.crop, on: !sq, do: () => BlurFx.setShape(it, "circle") }, "-",
+          { t: "Delete", ic: I.trash, kbd: DEL, danger: true, do: tlDelete }], "Blur");
+        return;
+      }
       if (c.sfx) {
         const it = c.sfx;
         show(e.clientX, e.clientY, [...base, "-",
@@ -321,6 +329,7 @@
     .filter(r => r.selectorText && r.selectorText.includes("#insp")).map(r => r.cssText.replace(/#insp/g, "#sndp")).join("\n");
   document.head.appendChild(sst);
   const P = $("#sndp");
+  window.SegAudio = { extract: i => extractAudio(i), restore: i => restoreAudio(i) };   // the Clip panel uses these too
   const SND = (window.SoundPanel = { it: null, begun: false });
   const fmtS = v => (v / 100).toFixed(2) + " s";
   const MUSIC_VOL = 0.25;   // music starts (and resets) at 25%
@@ -366,7 +375,7 @@
   // follow the timeline selection: a sound selected opens the panel, anything else closes it
   let lastKey = null;
   setInterval(() => {
-    const s = TL.sel, c = s && s.kind === "clip" ? clipBy(s.key) : null, it = c && c.sfx ? c.sfx : null;
+    const s = TL.sel, c = s && s.kind === "clip" ? clipBy(s.key) : null, it = c && c.sfx && c.sfx.kind !== "blur" ? c.sfx : null;   // a blur opens the Clip panel instead
     const key = it ? it.u : null;
     if (key !== lastKey) { lastKey = key; if (it) SND.open(it); else if (SND.it) SND.close(); }
     else if (it && it !== SND.it) { SND.it = it; SND.paint(); }   // undo/redo swapped the object

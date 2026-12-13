@@ -22,7 +22,7 @@
     --fix: #ff8070; --change: #b29dff; --remember: #5bd0e4; --done: #4a4a4a;
     --fix-text: #ff8b7d; --change-text: #bba8ff; --remember-text: #6dd6e8;
     --warn: #f6b84d; --ok: #c6f432; --danger: #ff8070;
-    --video: #3d6fd6; --audio: #2f9e6a; --sfx: #ffa53d; --cap: #c9ccd1; --cap-ink: #111; --other: #9a6bd8;
+    --video: #3d6fd6; --audio: #2f9e6a; --sfx: #ffa53d; --blur: #8b9cff; --blur-ink: #0c1238; --cap: #c9ccd1; --cap-ink: #111; --other: #9a6bd8;
     --music: #ee74b8; --music-ink: #2b0619; --music-soft: rgba(238,116,184,.14); --music-text: #f59acb; --tl-fade: rgba(0,0,0,.55);
     --shadow: 0 14px 36px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.05);
     --shadow-sm: 0 2px 8px rgba(0,0,0,.6);
@@ -46,7 +46,7 @@
     --fix: #ec5f55; --change: #8065f2; --remember: #1ba7bf; --done: #b3b7bd;
     --fix-text: #b73a31; --change-text: #5a3fd1; --remember-text: #0a7284;
     --warn: #a86200; --ok: #4f7a00; --danger: #c63d33;
-    --video: #4a7be0; --audio: #2a9464; --sfx: #ffa53d; --cap: #dfe1e5; --cap-ink: #16171a; --other: #8a5bd0;
+    --video: #4a7be0; --audio: #2a9464; --sfx: #ffa53d; --blur: #7d8ff5; --blur-ink: #0c1238; --cap: #dfe1e5; --cap-ink: #16171a; --other: #8a5bd0;
     --music: #e86aae; --music-ink: #2b0619; --music-soft: rgba(214,69,143,.1); --music-text: #b0306f; --tl-fade: rgba(255,255,255,.5);
     --shadow: 0 12px 32px rgba(20,22,26,.14), 0 2px 6px rgba(20,22,26,.08);
     --shadow-sm: 0 2px 8px rgba(20,22,26,.1);
@@ -139,6 +139,14 @@
   #stage { position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; min-width: 0; overflow: hidden; padding: 16px; background: var(--stage); }
   #frame { position: relative; background: var(--frame-bg); border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), var(--shadow); flex: none; }
   #frame > * { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #frame.pz-anim { transition: width .24s cubic-bezier(.22,1,.36,1), height .24s cubic-bezier(.22,1,.36,1), translate .24s cubic-bezier(.22,1,.36,1); }
+  #pzChip { position: absolute; right: 14px; bottom: 12px; z-index: 8; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line-2); box-shadow: var(--shadow); animation: pzIn .2s ease; }
+  #pzChip[hidden] { display: none; }
+  #pzChip button { height: 24px; min-width: 24px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--dim); font: 600 12px -apple-system, system-ui, sans-serif; cursor: pointer; }
+  #pzChip button:hover { color: var(--ink); background: var(--raise); }
+  #pzChip #pzFit { color: var(--accent-ink); background: var(--accent); }
+  #pzChip #pzPct { min-width: 40px; text-align: center; font-size: 11.5px; color: var(--ink); }
+  @keyframes pzIn { from { opacity: 0; transform: translateY(4px); } }
   #frame video { object-fit: contain; background: var(--frame-bg); }
 
   /* the AI edits bar (changes.js): what the assistant changed in this version, in order. Scroll it, click one to jump there */
@@ -173,6 +181,10 @@
     border: 1px solid var(--bn-line); background: color-mix(in srgb, var(--bn-ink) 3%, transparent); font-size: 12px; cursor: pointer; transition: background .15s, border-color .15s; }
   #chgBar .cb-chip:hover { background: color-mix(in srgb, var(--bn-ink) 8%, transparent); }
   #chgBar .cb-chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  #chgBar .cb-chip.old:not(.on):not(:hover) { opacity: .5; }
+  #chgBar .cb-rd { flex: none; align-self: center; padding: 0 4px 0 10px; font: 700 9.5px/1 -apple-system, system-ui, sans-serif; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); white-space: nowrap; }
+  #chgBar .cb-rd:first-child { padding-left: 2px; }
+  #chgBar .cb-rd.now { color: var(--accent-text); }
   #chgBar .cb-t { color: var(--dim); font-size: 11px; flex: none; }
   #chgBar .cb-w { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #chgBar .cb-empty { font-size: 12px; color: var(--dim); padding: 5px 2px; }
@@ -232,7 +244,7 @@
   #elsel span { position: absolute; left: -1px; top: -24px; background: var(--accent); color: var(--accent-ink); font: 600 11px/1 -apple-system, system-ui, sans-serif; padding: 4px 7px; border-radius: 5px; white-space: nowrap; }
   /* drawing toolbar */
   #frame > #ink { z-index: 3; pointer-events: auto; touch-action: none; }
-  #frame > #ink[data-tool=pen], #frame > #ink[data-tool=box] { cursor: crosshair; }
+  #frame > #ink[data-tool=pen], #frame > #ink[data-tool=box], #frame > #ink[data-tool=arrow], #frame > #ink[data-tool=blur] { cursor: crosshair; }
   #tools { position: absolute; left: 16px; top: 16px; z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 4px; max-height: calc(100% - 32px); overflow-y: auto; scrollbar-width: none;
     background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 5px; box-shadow: var(--shadow); }
   #tools .tb { width: 34px; height: 34px; display: grid; place-items: center; background: transparent; border: 0; border-radius: 8px; cursor: pointer; color: var(--dim); padding: 0; transition: background .12s, color .15s, transform .12s; flex: none; }
@@ -485,11 +497,14 @@
   .playbtn.is-playing .pi-pause { opacity: 1; transform: none; }
   @media (prefers-reduced-motion: reduce) { .playbtn, .playbtn svg { transition: opacity .15s ease; } .playbtn svg, .playbtn .pi-pause, .playbtn.is-playing .pi-play { transform: none; } .playbtn:active { transform: none; } }
   /* the time readout: current time big, the total and the frame dimmer; fixed widths (set from the video's length) so nothing jumps */
-  .tcr { display: inline-flex; align-items: baseline; gap: 7px; height: 30px; padding: 0 11px; border-radius: 9px; background: var(--bg); border: 1px solid var(--line);
-    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-variant-numeric: tabular-nums; line-height: 28px; white-space: nowrap; }
-  .tcr .now { font-size: 14.5px; font-weight: 600; color: var(--ink); letter-spacing: -.01em; }
-  .tcr .sl { color: var(--faint); font-size: 12px; }
-  .tcr .tot { font-size: 12px; color: var(--dim); }
+  /* just the time and the length: no box, no labels (the frame number and the source time are in its hover tip) */
+  .tcr { display: inline-flex; align-items: baseline; gap: 6px; height: 30px; padding: 0 4px; border-radius: 8px; cursor: default;
+    font-family: -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; line-height: 30px; white-space: nowrap; transition: background .15s; }
+  .tcr:hover { background: var(--raise); }
+  .tcr .now { font-size: 15px; font-weight: 650; color: var(--ink); letter-spacing: -.01em; }
+  .tcr .sl { color: var(--faint); font-size: 13px; }
+  .tcr .tot { font-size: 13px; color: var(--faint); }
+  .tcr .fr, .tcr .src { display: none !important; }
   .tcr .lb { font: 600 9.5px/1 -apple-system, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); margin-right: 4px; }
   .tcr .fr, .tcr .src { font-size: 12px; color: var(--dim); padding-left: 9px; border-left: 1px solid var(--line-2); line-height: 14px; }
   .tcr .src[hidden] { display: none; }
@@ -501,7 +516,7 @@
   /* the transport row folds too (fitRow): the source time goes first, then the range chip shortens, then the small labels */
   #transport.f1 #tcSrc { display: none; }
   #transport.f2 #range .rl { display: none; } #transport.f2 #range .rs { display: inline; } #transport.f2 #range { padding: 0 7px; }
-  #transport.f3 .tcr .lb { display: none; } #transport.f3 .tcr { gap: 5px; padding: 0 8px; }
+  #transport.f3 .tcr .lb { display: none; } #transport.f3 .tcr { gap: 4px; }
   #transport.f4 #range { display: none; }
   /* row 2: one toolbar — tools, edits, speed, undo, snap / loop / playback speed, settings, then the edit status.
      Labels fold away (into tooltips) step by step when the row gets narrow: classes f1–f4 are set by fitBar() */
@@ -519,9 +534,10 @@
   #tlbar.f1 #tlEditSeg button, #tlbar.f2 #tlToggles button, #tlbar.f3 #tlTools button { padding: 0 7px; min-width: 30px; }
   #tlbar.f2 .dd .dd-k { display: none; }
   #tlbar.f4 #tlReset, #tlbar.f4 #tlExport { font-size: 0; gap: 0; padding: 0; width: 30px; }
-  #tlbar.f4 #tlEdits { flex: 0 1 auto; min-width: 0; }
-  #tlbar.f4 #tlEdits:not(.on) { display: none; }
-  #tlbar.f4 #tlEdits.on { font-size: 0; gap: 0; padding: 0 8px; }
+  /* the edit status sits beside the time: only while there are edits; on a narrow row it folds to its dot */
+  #transport #tlEdits:not(.on) { display: none; }
+  #transport.f4 #tlEdits { flex: 0 1 auto; min-width: 0; }
+  #transport.f4 #tlEdits.on { font-size: 0; gap: 0; padding: 0 8px; }
   .cpy { position: relative; }
   .cpy svg { transition: opacity .25s ease, transform .45s cubic-bezier(.22,1.4,.36,1); }
   .cpy .c2 { position: absolute; left: 50%; top: 50%; margin: 0; translate: -50% -50%; opacity: 0; transform: scale(.3) rotate(-45deg); color: var(--ok); }
@@ -661,8 +677,10 @@
     <div id="frame"></div>
     <div id="tools">
       <button class="tb on" data-tool="select" data-tip-pos="right" data-tip="Select (V): click an overlay or caption on the frame to move it, drag a corner to resize it, double-click to change its text. Also moves your drawings. ⌫ removes what is selected" aria-label="Select"><svg><use href="#i-cursor"/></svg></button>
+      <button class="tb" data-tool="arrow" data-tip-pos="right" data-tip="Arrow: drag from where it starts to what it points at. It is saved with your next note" aria-label="Arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19L19 5M10 5h9v9"/></svg></button>
       <button class="tb" data-tool="pen" data-tip-pos="right" data-tip="Scribble (P): draw freehand on this frame. It is saved with your next note" aria-label="Scribble"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c3-1 4-6 7-6s2 5 5 5 4-6 6-8"/></svg></button>
-      <button class="tb" data-tool="box" data-tip-pos="right" data-tip="Box (R): drag a box round something on the frame" aria-label="Box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="14" rx="2"/></svg></button>
+      <button class="tb" data-tool="box" data-shape-of="box" data-tip-pos="right" data-tip="Box (R): drag a box round something on the frame. Right-click to draw circles instead" aria-label="Box" aria-haspopup="menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="14" rx="2"/></svg></button>
+      <button class="tb" data-tool="blur" data-shape-of="blur" data-tip-pos="right" data-tip="Blur private info: drag over a face, a name or an email and it is blurred out in the video. Right-click for a round blur" aria-label="Blur" aria-haspopup="menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="14" rx="2" stroke-dasharray="3 2.4"/><g fill="currentColor" stroke="none"><circle cx="9" cy="10" r="1.3"/><circle cx="15" cy="10" r="1.3" opacity=".6"/><circle cx="12" cy="14" r="1.3" opacity=".8"/></g></svg></button>
       <hr>
       <div id="swatches" style="display:flex;flex-direction:column;gap:6px;align-items:center"></div>
       <button type="button" class="pick" id="inkPick" data-tip-pos="right" data-tip="Custom colour: pick any colour for drawing" aria-label="Custom colour" aria-haspopup="dialog"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 2v8M2 6h8"/></svg></button>
@@ -736,7 +754,8 @@
         <button class="playbtn" id="play" type="button" data-tip="Play (Space)" aria-label="Play"><svg class="pi-play"><use href="#i-play"/></svg><svg class="pi-pause"><use href="#i-pause"/></svg></button>
         <button class="ib icon" id="fwd" data-tip="Forward 1 frame (→)" aria-label="Forward 1 frame"><svg><use href="#i-next"/></svg></button>
       </div>
-      <div class="tcr" id="tcr" data-tip="Time on the edited video / its length, and the frame number"><span class="now" id="tc" data-w>0:00.00</span><span class="sl">/</span><span class="tot" id="tcTot" data-w>0:00.00</span><span class="fr"><span class="lb">Frame</span><span id="tcF" data-w>0</span></span><span class="src" id="tcSrc" hidden><span class="lb">Source</span><span id="tcSrcT" data-w></span></span></div>
+      <div class="tcr" id="tcr" data-tip-always data-tip="Time / length · frame 0"><span class="now" id="tc" data-w>0:00.00</span><span class="sl">/</span><span class="tot" id="tcTot" data-w>0:00.00</span><span class="fr"><span class="lb">Frame</span><span id="tcF" data-w>0</span></span><span class="src" id="tcSrc" hidden><span class="lb">Source</span><span id="tcSrcT" data-w></span></span></div>
+      <span id="tlEdits">No timeline edits</span>
       <span class="keys" id="range" data-tip="The I–O range: notes, Loop and Export use it. X clears it"></span>
       <span class="sp"></span>
       <div class="seg" id="tlZoom">
@@ -772,7 +791,6 @@
       <div class="dd up" id="ddSpeed" data-tip="Playback speed (L plays, press it again to go faster)"></div>
       <div id="tlSet"><button class="ib icon" id="tlSetBtn" type="button" data-tip="Timeline settings: snapping, magnetic timeline, follow the playhead, thumbnails, waveform" aria-label="Timeline settings" aria-haspopup="menu"><svg><use href="#i-gear"/></svg></button><div id="tlSetPop" role="menu"></div></div>
       <span class="sp"></span>
-      <span id="tlEdits">No timeline edits</span>
       <button class="ib" id="tlReset" data-tip="Reset: throw away the timeline edits on this version" style="display:none"><svg><use href="#i-reset"/></svg>Reset</button>
       <button class="ib primary" id="tlExport" data-tip="Export cut (⌘E): save this cut as a new video file next to the original"><svg><use href="#i-export"/></svg>Export cut</button>
     </div>
@@ -1442,6 +1460,8 @@ const ink = document.createElement("canvas"); ink.id = "ink";
 const ictx = ink.getContext("2d");
 let inkSig = "";
 const inkBump = () => { INK.ver++; };
+// the box and blur tools draw squares or circles: right-click either one to choose (blurfx.js has the menu); remembered in this browser
+const ToolShape = { get: k => store.get("hfr:shape:" + k) === "circle" ? "circle" : "square", set: (k, v) => store.set("hfr:shape:" + k, v === "circle" ? "circle" : "square") };
 function setTool(t) {
   if (t === "none") t = "select";
   INK.tool = t; ink.dataset.tool = t;
@@ -1574,6 +1594,7 @@ ink.addEventListener("pointerdown", e => {
     if (sh && k >= 0) INK.act = { kind: "resize", k, from: p, orig: JSON.parse(JSON.stringify(sh)), b0: bbox(sh) };
     else {
       const hit = pick(p);
+      if (!hit && window.BlurFx && BlurFx.down(e, p)) { inkBump(); e.preventDefault(); ink.setPointerCapture(e.pointerId); return; }   // a blur on the frame
       INK.sel = hit; inkBump();
       if (!hit) { if (feDown(e)) { e.preventDefault(); ink.setPointerCapture(e.pointerId); } return; }
       if (typeof TL !== "undefined" && TL.sel) { TL.sel = null; draw(); }
@@ -1585,12 +1606,15 @@ ink.addEventListener("pointerdown", e => {
   e.preventDefault(); ink.setPointerCapture(e.pointerId);
   if (S.playing) pause();
   if (INK.hidden) inkToggle(false);
-  if (!INK.draft.length) { S.noteAt = S.t; INK.draftComp = S.comp && S.comp.id; }
+  if (!INK.draft.length && INK.tool !== "blur") { S.noteAt = S.t; INK.draftComp = S.comp && S.comp.id; }
   const lw = SIZES[INK.size][1];
-  INK.cur = INK.tool === "box" ? { type: "box", color: INK.color, lw, x: p[0], y: p[1], w: 0, h: 0, ax: p[0], ay: p[1] }
-                               : { type: "pen", color: INK.color, lw, pts: [p] };
+  if (INK.tool === "blur") { INK.cur = { type: "box", blur: true, shape: ToolShape.get("blur"), color: "#ffffff", lw: 0.003, x: p[0], y: p[1], w: 0, h: 0, ax: p[0], ay: p[1] }; return; }
+  INK.cur = INK.tool === "box" ? Object.assign({ type: "box", color: INK.color, lw, x: p[0], y: p[1], w: 0, h: 0, ax: p[0], ay: p[1] }, ToolShape.get("box") === "circle" ? { shape: "circle" } : {})
+          : INK.tool === "arrow" ? { type: "arrow", color: INK.color, lw, pts: [p, p] }
+          : { type: "pen", color: INK.color, lw, pts: [p] };
 });
 ink.addEventListener("pointermove", e => {
+  if (window.BlurFx && BlurFx.move(e, inkPos(e))) return;
   if (feMove(e)) return;
   const p = inkPos(e);
   if (INK.act) {
@@ -1619,16 +1643,18 @@ ink.addEventListener("pointermove", e => {
   }
   if (INK.tool === "select") {
     const sh = selShape(), k = sh ? handleAt(bbox(sh), p) : -1;
-    ink.style.cursor = k >= 0 ? (k % 4 === 0 ? "nwse-resize" : k % 4 === 2 ? "nesw-resize" : k % 4 === 1 ? "ns-resize" : "ew-resize") : pick(p) ? "move" : (feCursor(e.clientX, e.clientY) || "default");
+    ink.style.cursor = k >= 0 ? (k % 4 === 0 ? "nwse-resize" : k % 4 === 2 ? "nesw-resize" : k % 4 === 1 ? "ns-resize" : "ew-resize") : pick(p) ? "move" : ((window.BlurFx && BlurFx.cursor(p)) || feCursor(e.clientX, e.clientY) || "default");
     return;
   }
   ink.style.cursor = "";
   const s = INK.cur; if (!s) return;
   if (s.type === "pen") { const q = s.pts[s.pts.length - 1]; if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.002) s.pts.push(p); }
+  else if (s.type === "arrow") s.pts[1] = p;
   else { s.x = Math.min(s.ax, p[0]); s.y = Math.min(s.ay, p[1]); s.w = Math.abs(p[0] - s.ax); s.h = Math.abs(p[1] - s.ay); }
 });
 function inkEnd() {
   CutSnap.hide();
+  if (window.BlurFx && BlurFx.up()) return;
   if (feUp()) return;
   if (INK.act) {
     const sh = selShape();
@@ -1638,7 +1664,9 @@ function inkEnd() {
     INK.act = null; if (moved) inkCommit(INK.sel.owner); return;
   }
   const s = INK.cur; if (!s) return; INK.cur = null;
-  if (s.type === "box") { delete s.ax; delete s.ay; if (s.w < 0.01 || s.h < 0.006) return; }
+  if (s.type === "box") { delete s.ax; delete s.ay; if (s.w < 0.01 || s.h < 0.006) { inkBump(); return; } }
+  if (s.blur) { inkBump(); if (window.BlurFx) BlurFx.create(s); return; }   // a blur is a timeline edit, not a note drawing
+  if (s.type === "arrow") { const [a, b] = s.pts; if (Math.hypot((b[0] - a[0]) * ink.clientWidth, (b[1] - a[1]) * ink.clientHeight) < 12) { inkBump(); return; } }
   if (s.type === "pen" && s.pts.length > 300) { const k = Math.ceil(s.pts.length / 300); s.pts = s.pts.filter((p, i) => i % k === 0 || i === s.pts.length - 1); }
   if (s.type === "pen" && s.pts.length === 1) s.pts.push([s.pts[0][0] + 0.001, s.pts[0][1]]);  // a dot
   INK.draft.push(s); UNDO.push("draft"); updateAt(); inkBump();
@@ -1723,9 +1751,17 @@ function paintShapes(c, shapes, W, H, alpha) {
     c.strokeStyle = s.color; c.lineWidth = Math.max(1.5, s.lw * W);
     c.shadowColor = "rgba(0,0,0,.45)"; c.shadowBlur = Math.max(2, s.lw * W * 0.6);
     c.beginPath();
-    if (s.type === "box") c.rect(s.x * W, s.y * H, s.w * W, s.h * H);
+    if (s.blur) { c.setLineDash([6, 5]); c.lineWidth = 1.5; }   // a blur still being dragged out: a dashed outline
+    if (s.type === "box" && s.shape === "circle") c.ellipse((s.x + s.w / 2) * W, (s.y + s.h / 2) * H, Math.max(0.5, s.w * W / 2), Math.max(0.5, s.h * H / 2), 0, 0, Math.PI * 2);
+    else if (s.type === "box") c.rect(s.x * W, s.y * H, s.w * W, s.h * H);
+    else if (s.type === "arrow") {   // shaft, then a head sized to the line width
+      const [a, b] = s.pts, ax = a[0] * W, ay = a[1] * H, bx = b[0] * W, by = b[1] * H, ang = Math.atan2(by - ay, bx - ax);
+      const hl = Math.min(Math.hypot(bx - ax, by - ay) * 0.45, Math.max(10, c.lineWidth * 4.2));
+      c.moveTo(ax, ay); c.lineTo(bx, by);
+      c.moveTo(bx - hl * Math.cos(ang - 0.5), by - hl * Math.sin(ang - 0.5)); c.lineTo(bx, by); c.lineTo(bx - hl * Math.cos(ang + 0.5), by - hl * Math.sin(ang + 0.5));
+    }
     else { s.pts.forEach((p, i) => i ? c.lineTo(p[0] * W, p[1] * H) : c.moveTo(p[0] * W, p[1] * H)); }
-    c.stroke();
+    c.stroke(); c.setLineDash([]);
   }
   c.restore();
 }
@@ -1788,7 +1824,7 @@ function seek(t) {
 }
 function step(d) { pause(); seekE(toE(S.t) + d); }
 function setRate(r) { S.rate = r; if (S.player) { S.player._r = null; rateTick(); } DD.speed.set(r); }
-const RATES = [0.25, 0.5, 1, 1.5, 2];
+const RATES = [0.25, 0.5, 1, 1.5, 2, 2.5, 3];
 function showRange() {
   const r = $("#range");
   const a = S.inT != null ? fmt(S.inT) : "–", b = S.outT != null ? fmt(S.outT) : "–";
@@ -1809,7 +1845,9 @@ function tc() {
   if (tc.a !== a) { $("#tc").textContent = a; tc.a = a; }
   if (tc.b !== tot) { $("#tcTot").textContent = tot; tc.b = tot; }
   if (tc.f !== f) { $("#tcF").textContent = f; tc.f = f; }
-  if (tc.s !== src) { tc.s = src; $("#tcSrc").hidden = !ed; $("#tcSrcT").textContent = src; $("#tcr").dataset.tip = ed ? "Time on the edited video / its length, the frame number, and the matching time in the source footage" : "Time on the edited video / its length, and the frame number"; }
+  if (tc.s !== src) { tc.s = src; $("#tcSrc").hidden = !ed; $("#tcSrcT").textContent = src; }
+  const tip = `Frame ${f}` + (ed ? ` · ${src} in the source footage` : "");   // the details live in the tip, so the bar stays simple
+  if (!S.playing && tc.tip !== tip) { tc.tip = tip; $("#tcr").dataset.tip = tip; }
   if (tc.p !== S.playing) { tc.p = S.playing; const p = $("#play"); p.classList.toggle("is-playing", S.playing); p.dataset.tip = S.playing ? "Pause (Space)" : "Play (Space)"; p.setAttribute("aria-label", S.playing ? "Pause" : "Play"); CNTip.refresh(); }
 }
 $("#play").onclick = toggle;
@@ -1872,6 +1910,7 @@ document.addEventListener("keydown", e => {
   // tools
   else if (K === "b") { const on = TL.tool !== "razor"; tlSetTool(on ? "razor" : "select"); if (on) setTool("select"); toast(on ? "Blade: click the timeline to cut (B to leave)" : "Select"); }
   else if (K === "c") { const on = TL.tool !== "razor"; tlSetTool(on ? "razor" : "select"); toast(on ? "Blade: click the timeline to cut" : "Select"); }
+  else if (k === "0" && PZ.z > 1) pzTo(1, null, null, true);   // back to the whole video
   else if (K === "v" || K === "a") { setTool("select"); tlSetTool("select"); }
   else if (K === "y") { const on = TL.tool !== "slip"; tlSetTool(on ? "slip" : "select"); if (on) setTool("select"); toast(on ? "Slip: drag a footage piece to change which moment it shows" : "Select"); }
   else if (K === "t") { const on = TL.tool !== "roll"; tlSetTool(on ? "roll" : "select"); if (on) setTool("select"); toast(on ? "Roll: drag a cut to move it" : "Select"); }
@@ -2062,11 +2101,48 @@ function setCanvas(w, h) {
   const p = S.player && S.player.el; if (p && p.tagName !== "VIDEO") { p.setAttribute("width", String(w)); p.setAttribute("height", String(h)); }
   S.W = w; S.H = h; fitFrame(); fmtItems(); RF.paint();
 }
+/* Pinch (or ⌘/Ctrl + scroll) over the player zooms the video around the cursor, like a canvas: the frame really grows
+   (no CSS scale), so drawing, blurs and moving things on it stay exact. Two-finger scroll pans while zoomed; the chip in
+   the corner shows how far in you are and Fit (or 0) goes back. */
+const PZ = { z: 1, x: 0, y: 0 };
 function fitFrame() {
   const st = $("#stage"), f = $("#frame"), pad = 32;
-  const bw = Math.max(40, st.clientWidth - pad), bh = Math.max(40, st.clientHeight - pad), k = Math.min(bw / S.W, bh / S.H);
+  const bw = Math.max(40, st.clientWidth - pad), bh = Math.max(40, st.clientHeight - pad), k = Math.min(bw / S.W, bh / S.H) * PZ.z;
   f.style.width = Math.floor(S.W * k) + "px"; f.style.height = Math.floor(S.H * k) + "px";
+  pzClamp(); f.style.translate = PZ.z > 1 ? `${Math.round(PZ.x)}px ${Math.round(PZ.y)}px` : "";
+  const c = $("#pzChip"); if (c) { c.hidden = PZ.z <= 1.001; $("#pzPct").textContent = Math.round(PZ.z * 100) + "%"; }
   inkSig = ""; RF.paint(); fitTools();
+}
+function pzClamp() {   // keep some of the video in view: it can't be panned past its own edges
+  const st = $("#stage"), f = $("#frame");
+  const lim = (fs, ss) => Math.abs(fs - ss) / 2 + (fs > ss ? 60 : 0);   // smaller than the stage: stays inside it; bigger: its edges can't come in past 60 px
+  const mx = lim(f.offsetWidth, st.clientWidth - 32), my = lim(f.offsetHeight, st.clientHeight - 32);
+  if (PZ.z <= 1.001) { PZ.z = 1; PZ.x = PZ.y = 0; return; }
+  PZ.x = Math.max(-mx, Math.min(mx, PZ.x)); PZ.y = Math.max(-my, Math.min(my, PZ.y));
+}
+function pzTo(z, cx, cy, anim) {   // zoom to z keeping the screen point (cx, cy) where it is
+  const st = $("#stage").getBoundingClientRect(), f = $("#frame");
+  z = Math.max(1, Math.min(8, z)); const k = z / PZ.z;
+  if (cx == null) { cx = st.left + st.width / 2; cy = st.top + st.height / 2; }
+  const ox = st.left + st.width / 2 + PZ.x, oy = st.top + st.height / 2 + PZ.y;   // the frame's centre on screen now
+  PZ.x = cx - (st.left + st.width / 2) - (cx - ox) * k; PZ.y = cy - (st.top + st.height / 2) - (cy - oy) * k; PZ.z = z;
+  f.classList.toggle("pz-anim", !!anim); fitFrame();
+  if (anim) setTimeout(() => f.classList.remove("pz-anim"), 260);
+}
+$("#stage").addEventListener("wheel", e => {
+  if (!e.target.closest("#frame") && PZ.z <= 1) return;
+  if (e.ctrlKey || e.metaKey) { e.preventDefault(); pzTo(PZ.z * Math.exp(-e.deltaY * (e.ctrlKey && !e.metaKey ? 0.012 : 0.004)), e.clientX, e.clientY); }   // pinch sends small ctrl deltas
+  else if (PZ.z > 1) { e.preventDefault(); PZ.x -= e.deltaX; PZ.y -= e.deltaY; fitFrame(); }
+}, { passive: false });
+{
+  const c = document.createElement("div"); c.id = "pzChip"; c.hidden = true;
+  c.innerHTML = `<button type="button" id="pzOut" data-tip="Zoom out" aria-label="Zoom the video out">−</button><span id="pzPct" class="mono">100%</span><button type="button" id="pzIn" data-tip="Zoom in" aria-label="Zoom the video in">+</button><button type="button" id="pzFit" data-tip="Fit the whole video (0)">Fit</button>`;
+  $("#stage").appendChild(c);
+  c.addEventListener("click", e => {
+    if (e.target.closest("#pzFit")) pzTo(1, null, null, true);
+    else if (e.target.closest("#pzIn")) pzTo(PZ.z * 1.5, null, null, true);
+    else if (e.target.closest("#pzOut")) pzTo(PZ.z / 1.5, null, null, true);
+  });
 }
 function fitTools() {
   const t = $("#tools"), room = $("#stage").clientHeight - 32;
@@ -2169,8 +2245,8 @@ function fitRow(bar, before) {
   const ed = $("#tlEdits");
   // the status keeps its words in the tooltip too, for when the row is so narrow it shows only its dot
   const edTip = () => { const txt = ed.textContent.trim(), tip = ed.dataset.tip || ""; if (!tip.startsWith(txt)) ed.dataset.tip = txt + ": " + (tip || "the cuts, trims and moves you make on this version show up here"); };
-  fitRow($("#tlbar"), edTip);
-  fitRow($("#transport"));
+  fitRow($("#tlbar"));
+  fitRow($("#transport"), edTip);
   // the tool buttons say which one is on (timeline.js toggles .on)
   const syncTools = () => document.querySelectorAll("#tlTools button[data-ttool]").forEach(b => { const v = String(b.classList.contains("on")); if (b.getAttribute("aria-pressed") !== v) b.setAttribute("aria-pressed", v); });
   new MutationObserver(syncTools).observe($("#tlTools"), { subtree: true, attributes: true, attributeFilter: ["class"] });
@@ -2204,6 +2280,8 @@ document.addEventListener("DOMContentLoaded", init);
 </script>
 <script src="/library.js"></script>
 <script src="/clipfx.js"></script>
+<script src="/clippanel.js"></script>
+<script src="/blurfx.js"></script>
 <script src="/sfx.js"></script>
 <script src="/music.js"></script>
 <script src="/changes.js"></script>
