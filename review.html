@@ -592,6 +592,30 @@
   .tls-o[aria-checked="true"] .tls-sw { background: var(--accent); }
   .tls-o[aria-checked="true"] .tls-sw::after { transform: translateX(12px); }
   .tls-o kbd { flex: none; font-size: 10.5px; }
+  #ddSpeed.outsp .dd-v::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 6px 1px 0; border-radius: 50%; background: var(--accent); box-shadow: 0 0 7px var(--accent-glow); vertical-align: middle; }
+  #spdPop { position: fixed; z-index: 70; width: 292px; padding: 14px 12px 8px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 14px; box-shadow: var(--shadow);
+    opacity: 0; transform: translateY(6px) scale(.98); transform-origin: bottom left; pointer-events: none; visibility: hidden;
+    transition: opacity .16s ease, transform .2s cubic-bezier(.2,.8,.2,1), visibility 0s .2s; }
+  #spdPop.on { opacity: 1; transform: none; pointer-events: auto; visibility: visible; transition: opacity .16s ease, transform .2s cubic-bezier(.2,.8,.2,1), visibility 0s; }
+  #spdPop .sp-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px 12px; }
+  #spdPop .sp-h b { font-size: 13px; font-weight: 600; white-space: nowrap; }
+  #spdPop .sp-n { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); color: var(--dim); font-size: 13px; }
+  #spdPop .sp-n:focus-within { border-color: var(--accent); }
+  #spdPop .sp-n input { width: 52px; border: 0; background: transparent; outline: none; color: var(--ink); font: 600 13px/1 inherit; font-variant-numeric: tabular-nums; text-align: right; -moz-appearance: textfield; }
+  #spdPop .sp-n input::-webkit-inner-spin-button, #spdPop .sp-n input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  #spdR { width: 100%; margin: 0; height: 22px; -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer; }
+  #spdR::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--p, 0%), var(--line-2) var(--p, 0%)); }
+  #spdR::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--p, 0%), var(--line-2) var(--p, 0%)); }
+  #spdR::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25), 0 2px 6px rgba(0,0,0,.35), 0 0 0 4px var(--accent-soft); cursor: grab; }
+  #spdR::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.25), 0 2px 6px rgba(0,0,0,.35); cursor: grab; }
+  #spdR:active::-webkit-slider-thumb { cursor: grabbing; }
+  #spdR:focus-visible { outline: none; } #spdR:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--focus), 0 2px 6px rgba(0,0,0,.35); }
+  #spdPop .sp-ticks { display: flex; justify-content: space-between; margin: 4px -4px 4px; }
+  #spdPop .sp-ticks button { border: 0; background: none; padding: 3px 4px; border-radius: 6px; color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer; }
+  #spdPop .sp-ticks button:hover { color: var(--ink); background: var(--raise); }
+  #spdPop .sp-note { margin: 4px 2px 6px; font-size: 11px; line-height: 1.45; color: var(--warn); }
+  #spdPop .tls-o { margin: 4px -2px 0; width: calc(100% + 4px); border-top: 1px solid var(--line); border-radius: 0 0 9px 9px; padding-top: 11px; }
+  #spdPop .tls-o:disabled { opacity: .5; cursor: default; } #spdPop .tls-o:disabled:hover { background: none; }
   #tlEdits { height: 26px; padding: 0 2px; font-size: 11.5px; color: var(--faint); display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 8px; }
   #tlEdits.on { color: var(--warn); font-weight: 600; padding: 0 10px 0 9px; background: color-mix(in srgb, var(--warn) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 28%, transparent); }
   #tlEdits.on { cursor: pointer; transition: background .15s, box-shadow .15s; }
@@ -1170,7 +1194,7 @@ function videoAdapter(src) {
   const a = {
     el: v, ready: false,
     play() { v.play().catch(e => err(String(e))); }, pause() { v.pause(); },
-    seek(t) { v.currentTime = t; }, time() { return v.currentTime || 0; },
+    seek(t) { v.currentTime = t; }, time() { return v.currentTime || 0; }, busy() { return v.seeking; },
     duration() { return v.duration || 0; }, paused() { return v.paused; },
     setRate(r) { v.playbackRate = r; },
   };
@@ -1194,6 +1218,8 @@ async function loadComp(id, keepTime) {
   if (!c) { err("No versions found in this video's Project folder yet."); return; }
   const resume = keepTime ? { t: S.t, playing: S.playing } : null;
   S.comp = c; S.mtime = c.mtime; store.set("hfr:" + S.info.video, c.id);
+  if (outSpeed()) S.rate = outSpeed();   // play it the way it will export
+  speedItems();
   DD.comp.set(c.id); err("");
   if (c.kind === "video") S.clips = [];
   const url = (c.kind === "code" ? "/comp/" : "/f/") + encodeURI(c.id) + "?v=" + c.mtime;
@@ -1270,7 +1296,8 @@ function renderApprove() {
   b.className = "ib" + (a && a.current ? " ok" : a ? " stale" : "");
   const lbl = a && a.current ? "✓ " + c.label + " approved" : a ? "Changed since approval: approve again" : "Approve " + c.label + " for render";
   b.innerHTML = '<span class="lbl"></span>'; b.firstChild.textContent = lbl;
-  b.dataset.tip = lbl + ": " + (a && a.current ? "click to withdraw the approval" : open ? open + (open === 1 ? " note is" : " notes are") + " still open on this version" : "approve this exact build for the final render");
+  b.dataset.tip = lbl + ": " + (a && a.current ? "click to withdraw the approval" : open ? open + (open === 1 ? " note is" : " notes are") + " still open on this version" : "approve this exact build for the final render")
+    + (outSpeed() ? ` · renders at ${spText(outSpeed())}` : "");
 }
 $("#approve").onclick = async () => {
   const c = S.comp; if (!c) return;
@@ -1282,7 +1309,7 @@ $("#approve").onclick = async () => {
     if (open && !confirm(open + " notes are still open on " + c.label + ". Approve it for render anyway?")) return;
   }
   const data = await api("/api/notes", { op: a && a.current ? "unapprove" : "approve", comp: c.id, label: c.label });
-  const d = await api("/api/notes"); S.notes = d.notes || []; S.approved = d.approved || {}; S.allEdits = d.edits || {}; S.changes = d.changes || {}; renderNotes();
+  const d = await api("/api/notes"); S.notes = d.notes || []; S.approved = d.approved || {}; S.outSpeed = d.outSpeed || {}; S.allEdits = d.edits || {}; S.changes = d.changes || {}; renderNotes();
   toast(S.approved[c.id] ? c.label + " approved for render" : "Approval withdrawn");
 };
 function renderNotes() {
@@ -1317,7 +1344,7 @@ function renderNotes() {
 }
 async function noteOp(op, note) {
   const data = await api("/api/notes", { op, note });
-  S.notes = data.notes || []; S.approved = data.approved || {}; S.allEdits = data.edits || {}; S.changes = data.changes || {}; renderNotes(); draw();
+  S.notes = data.notes || []; S.approved = data.approved || {}; S.outSpeed = data.outSpeed || {}; S.allEdits = data.edits || {}; S.changes = data.changes || {}; renderNotes(); draw();
   const st = await api("/api/stat"); S.notesMtime = st.__notes;
 }
 // "+ Note" on a piece's panel: the Notes tab opens with that piece tagged above the text box, pinned where the playhead is
@@ -1883,9 +1910,19 @@ function play() {
   if (!S.player) return;
   if (progDur() && toE(S.t) >= progDur() - 0.05) seekE(0);
   if (S.loop && S.inT != null && S.outT != null && (S.t < S.inT || S.t >= S.outT)) seek(S.inT);
-  S.player.play(); S.playing = true; S.follow = true;
+  if (S.rate > 16) { S.player.pause(); S.drive = { last: performance.now(), seekAt: 0 }; S.playing = true; S.follow = true; return; }
+  S.drive = null; S.player.play(); S.playing = true; S.follow = true;
 }
-function pause() { if (S.player) S.player.pause(); S.playing = false; }
+function pause() { S.drive = null; if (S.player) S.player.pause(); S.playing = false; }
+// over 16× (the most a browser plays): move the playhead ourselves and show the frame it lands on
+function driveStep() {
+  const now = performance.now(), dv = S.drive, dt = Math.min(0.1, (now - dv.last) / 1000); dv.last = now;
+  let E = toE(S.t) + dt * S.rate;
+  if (S.loop && S.inT != null && S.outT != null && E >= toE(S.outT)) E = toE(S.inT);
+  else if (E >= progDur()) { if (S.loop) E = 0; else { pause(); seekE(progDur()); return; } }
+  S.t = toS(E);
+  if (now - dv.seekAt > 33 && !(S.player.busy && S.player.busy())) { dv.seekAt = now; S.player.seek(S.t); }
+}
 function toggle() { S.playing ? pause() : play(); }
 function seek(t, fine) {   // lands on a whole frame; the arrow keys pass fine, to move in 0.01 s steps
   if (typeof TL !== "undefined") TL.playSeg = null;
@@ -1894,8 +1931,42 @@ function seek(t, fine) {   // lands on a whole frame; the arrow keys pass fine, 
   S.t = t; if (S.player) S.player.seek(t); draw(); tc();
 }
 function step(d) { pause(); seek(toS(Math.max(0, Math.min(progDur(), toE(S.t) + d))), true); }
-function setRate(r) { S.rate = r; if (S.player) { S.player._r = null; rateTick(); } DD.speed.set(r); }
-const RATES = [0.25, 0.5, 1, 1.5, 2, 2.5, 3];
+/* ---------- speed: the menu's presets, plus Custom (0.1× to 100× in 0.1 steps) ---------- */
+const RATES = [0.25, 0.5, 1, 1.5, 2];
+const SP_MIN = 0.1, SP_MAX = 100;
+const spRound = r => Math.round(Math.min(SP_MAX, Math.max(SP_MIN, +r || 1)) * 10) / 10;
+const spText = r => (Math.round(r * 100) / 100) + "×";
+const outSpeed = () => (S.comp && S.outSpeed && +S.outSpeed[S.comp.id]) || 0;   // the speed Export cut and the render use (0 = as built)
+function speedItems() {
+  const r = S.rate, it = RATES.map(x => ({ value: x, label: x + "×", hint: x === 1 ? "normal" : "" }));
+  if (!RATES.includes(r)) it.push({ value: r, label: spText(r), hint: "custom" });
+  it.push({ value: "custom", label: "Custom…", hint: "0.1× – 100×" });
+  DD.speed.setItems(it, r);
+  const o = outSpeed(), el = $("#ddSpeed");
+  el.classList.toggle("outsp", !!o);
+  el.dataset.tip = "Playback speed (L plays, press it again to go faster)" + (o ? ` · exports and renders at ${spText(o)}` : "");
+}
+function setRate(r) {
+  r = RATES.includes(+r) ? +r : spRound(r);
+  S.rate = r;
+  if (S.playing && (r > 16) !== !!S.drive) { pause(); play(); }   // over 16× the player can't go faster: step through frames instead
+  if (S.player) { S.player._r = null; rateTick(); }
+  speedItems();
+  if (outSpeed() && outSpeed() !== r) saveOutSpeed(r);
+  if (window.SPD) SPD.sync();
+}
+let outSpT = 0;
+function saveOutSpeed(v) {   // v = 0 switches it off
+  if (!S.comp) return;
+  const comp = S.comp.id;
+  S.outSpeed = { ...(S.outSpeed || {}) }; if (v && v !== 1) S.outSpeed[comp] = v; else delete S.outSpeed[comp];
+  speedItems(); if (typeof tlStatus === "function") tlStatus(); renderApprove();
+  clearTimeout(outSpT);
+  outSpT = setTimeout(async () => {
+    try { const d = await api("/api/notes", { op: "outspeed", comp, speed: v || 1 }); if (d) { S.outSpeed = d.outSpeed || {}; speedItems(); tlStatus(); } }
+    catch { toast("Couldn't save the export speed"); }
+  }, 350);
+}
 function showRange() {
   const r = $("#range");
   const a = S.inT != null ? fmt(S.inT) : "–", b = S.outT != null ? fmt(S.outT) : "–";
@@ -1926,10 +1997,57 @@ const DD = {
   comp: Dropdown($("#ddComp"), { onChange: (v, prev) => {
     if (INK.draft.length && !confirm("Discard your unsaved drawing?")) { DD.comp.set(prev); return; }
     S.inT = S.outT = null; showRange(); loadComp(v); } }),
-  speed: Dropdown($("#ddSpeed"), { onChange: v => setRate(+v) }),
+  speed: Dropdown($("#ddSpeed"), { onChange: (v, prev) => { if (v === "custom") { DD.speed.set(prev); SPD.open(true); return; } setRate(+v); } }),
   format: Dropdown($("#ddFormat"), { prefix: "Format", onChange: v => setFormat(v) }),
 };
-DD.speed.setItems(RATES.map(r => ({ value: r, label: r + "×", hint: r === 1 ? "normal" : "" })), 1);
+speedItems();
+/* Custom speed: a slider from 0.1× to 100× (log scale, so every step is easy to hit), a number box, and the switch that
+   makes Export cut and the final render use it */
+const SPD = window.SPD = (() => {
+  const host = $("#ddSpeed");
+  const pop = document.createElement("div"); pop.id = "spdPop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Custom speed");
+  pop.innerHTML = `<div class="sp-h"><b>Custom speed</b><label class="sp-n" data-tip="Type a speed from 0.1 to 100"><input id="spdN" type="number" min="0.1" max="100" step="0.1" inputmode="decimal" aria-label="Speed"><span>×</span></label></div>
+    <input id="spdR" type="range" min="0" max="1000" step="1" aria-label="Speed slider" data-tip="Drag to set the speed · ← → 0.1×, ⇧ 1×">
+    <div class="sp-ticks">${[0.1, 1, 10, 100].map(v => `<button type="button" data-v="${v}" data-tip="${v}× speed">${v}×</button>`).join("")}</div>
+    <p class="sp-note" id="spdNote" hidden>Above 16× the player steps through frames, without sound. The export keeps every frame it needs.</p>
+    <button type="button" class="tls-o" id="spdOut" role="switch" aria-checked="false"><span class="tls-t"><b>Render and export at this speed</b><small id="spdOutSub"></small></span><span class="tls-sw"></span></button>`;
+  host.after(pop);
+  const N = pop.querySelector("#spdN"), Rg = pop.querySelector("#spdR"), O = pop.querySelector("#spdOut");
+  const toPos = r => Math.round(1000 * Math.log10(r / SP_MIN) / 3), fromPos = p => spRound(SP_MIN * Math.pow(1000, p / 1000));
+  const me = {
+    on: false,
+    open(on) {
+      me.on = on; pop.classList.toggle("on", on);
+      if (on) { const b = host.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(innerWidth - 300, b.left)) + "px"; pop.style.bottom = (innerHeight - b.top + 8) + "px"; me.sync(); requestAnimationFrame(() => Rg.focus({ preventScroll: true })); }
+    },
+    sync() {
+      const r = S.rate, o = outSpeed();
+      if (document.activeElement !== N) N.value = r;
+      Rg.value = toPos(r); Rg.style.setProperty("--p", (toPos(r) / 10) + "%");
+      pop.querySelector("#spdNote").hidden = r <= 16;
+      O.setAttribute("aria-checked", String(!!o)); O.disabled = !o && r === 1;
+      pop.querySelector("#spdOutSub").textContent = o ? `Export cut and the final render play the whole video at ${spText(o)}`
+        : r === 1 ? "Pick a speed other than 1× first" : `Export cut and the final render play it at ${spText(r)}`;
+      O.dataset.tip = o ? "On: click to export and render at normal speed" : "Use this speed for Export cut and the final render";
+    },
+  };
+  Rg.addEventListener("input", () => setRate(fromPos(+Rg.value)));
+  Rg.addEventListener("keydown", e => {
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+    e.preventDefault(); e.stopPropagation();
+    const d = (e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 1 : 0.1);
+    setRate(spRound(S.rate + d));
+  });
+  const fromN = () => { const v = parseFloat(N.value); if (isFinite(v)) setRate(spRound(v)); N.value = S.rate; };
+  N.addEventListener("change", fromN);
+  N.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); fromN(); N.blur(); } if (e.key === "Escape") { N.value = S.rate; me.open(false); host.querySelector(".dd-btn").focus(); } });
+  pop.querySelector(".sp-ticks").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setRate(+b.dataset.v); });
+  O.addEventListener("click", () => { if (O.disabled) return; saveOutSpeed(outSpeed() ? 0 : S.rate); me.sync(); toast(outSpeed() ? `Export cut and the render will play at ${spText(outSpeed())}` : "Export and render back at normal speed"); });
+  pop.addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); me.open(false); host.querySelector(".dd-btn").focus(); } });
+  document.addEventListener("pointerdown", e => { if (me.on && !pop.contains(e.target) && !host.contains(e.target)) me.open(false); }, true);
+  addEventListener("resize", () => me.on && me.open(true));
+  return me;
+})();
 $("#loop").onclick = () => { S.loop = !S.loop; $("#loop").classList.toggle("on", S.loop); $("#loop").setAttribute("aria-pressed", String(S.loop)); };
 
 /* ---------- keys ---------- */
@@ -1999,7 +2117,7 @@ document.addEventListener("keydown", e => {
   else if (k === "ArrowRight") { e.preventDefault(); step(e.shiftKey ? 0.1 : 0.01); }
   else if (k === "ArrowUp") { e.preventDefault(); tlJumpEdit(-1); }
   else if (k === "ArrowDown") { e.preventDefault(); tlJumpEdit(1); }
-  else if (K === "l") { if (!S.playing) { setRate(1); play(); } else setRate(RATES[Math.min(RATES.length - 1, RATES.indexOf(S.rate) + 1)]); }
+  else if (K === "l") { if (!S.playing) { setRate(1); play(); } else { const nx = RATES.find(x => x > S.rate); if (nx) setRate(nx); } }
   else if (K === "k") { pause(); setRate(1); }
   else if (K === "j") { pause(); step(-1); }
   else if (k === "Home") seekE(0);
@@ -2128,9 +2246,12 @@ $("#help").addEventListener("pointerdown", e => { const g = e.target.closest(".k
 /* ---------- clock + live reload ---------- */
 function frame() {
   if (S.player && S.player.ready) {
-    const t = S.player.time();
-    const playing = !S.player.paused();
-    if (!(TL.drag && TL.drag.kind === "scrub")) { S.t = t; S.playing = playing; }
+    if (S.drive && !(TL.drag && TL.drag.kind === "scrub")) driveStep();
+    else if (!S.drive) {
+      const t = S.player.time(), playing = !S.player.paused();
+      if (!(TL.drag && TL.drag.kind === "scrub")) { S.t = t; S.playing = playing; }
+    }
+    const playing = S.playing;
     const was = TL.prevPlaying; TL.prevPlaying = playing;
     seqTick(); mediaWatch();
     if (S.loop && S.playing && S.inT != null && S.outT != null && S.t >= S.outT) seek(S.inT);
@@ -2152,9 +2273,9 @@ async function poll() {
       if (m && S.mtime && m > S.mtime + 0.001) {
         const info = await api("/api/info"); S.info = info; fillComps();
         await loadComp(S.comp.id, true); toast("Rebuilt: reloaded at " + fmt(S.t));
-        const d = await api("/api/notes"); S.notes = d.notes || []; S.approved = d.approved || {}; S.allEdits = d.edits || {}; S.changes = d.changes || {}; renderNotes();
+        const d = await api("/api/notes"); S.notes = d.notes || []; S.approved = d.approved || {}; S.outSpeed = d.outSpeed || {}; S.allEdits = d.edits || {}; S.changes = d.changes || {}; renderNotes();
       }
-      if (st.__notes !== S.notesMtime) { S.notesMtime = st.__notes; const d = await api("/api/notes"); S.notes = d.notes || []; S.approved = d.approved || {}; S.allEdits = d.edits || {}; S.changes = d.changes || {}; renderNotes(); tlSync(); draw(); }
+      if (st.__notes !== S.notesMtime) { S.notesMtime = st.__notes; const d = await api("/api/notes"); S.notes = d.notes || []; S.approved = d.approved || {}; S.outSpeed = d.outSpeed || {}; S.allEdits = d.edits || {}; S.changes = d.changes || {}; renderNotes(); tlSync(); draw(); }
     }
     $("#live").style.opacity = 1;
   } catch { $("#live").style.opacity = .3; }
@@ -2332,7 +2453,7 @@ async function init() {
   if (!S.info.hf) err("HyperFrames player not found on this Mac. Run `npx hyperframes --version` once, then reload.");
   fillComps(); fmtItems();
   if (!S.info.comps.length) err("No compositions or video files found in " + (S.info.root || S.info.video) + ".");
-  const d = await api("/api/notes"); S.notes = d.notes || []; S.approved = d.approved || {}; S.allEdits = d.edits || {}; S.changes = d.changes || {};
+  const d = await api("/api/notes"); S.notes = d.notes || []; S.approved = d.approved || {}; S.outSpeed = d.outSpeed || {}; S.allEdits = d.edits || {}; S.changes = d.changes || {};
   const st = await api("/api/stat"); S.notesMtime = st.__notes;
   const last = store.get("hfr:" + S.info.video);
   await loadComp(S.info.comps.some(c => c.id === last) ? last : (S.info.comps[0] || {}).id);
