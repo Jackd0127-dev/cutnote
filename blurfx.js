@@ -18,6 +18,7 @@
   #blurLayer { position: absolute; z-index: 2; pointer-events: none; overflow: hidden; }
   #blurLayer .bz { position: absolute; border-radius: 4px; transition: opacity .18s; }
   #blurLayer .bz.round { border-radius: 50%; }
+  #blurLayer .bz.draft { transition: none; }
   #blurLayer .bz.sel { outline: 1.5px dashed var(--accent); outline-offset: 1px; }
   #blurLayer .bz.round.sel { outline: 0; box-shadow: 0 0 0 1.5px var(--accent); }
   #blurLayer .bz.off { opacity: .55; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: repeating-linear-gradient(135deg, rgba(139,156,255,.16) 0 6px, transparent 6px 12px); }
@@ -111,8 +112,16 @@
     const out = show.map(it => {
       const on = visible(it, E), isSel = it === sel && editing, r = BLUR_SIGMA * (it.amt || 1) * W / 1080;
       return `<div class="bz${it.shape === "circle" ? " round" : ""}${isSel ? " sel" : ""}${on ? "" : " off"}${it.y < 0.05 ? " in" : ""}" style="left:${px(it.x)};top:${px(it.y)};width:${px(it.w)};height:${px(it.h)};backdrop-filter:blur(${r.toFixed(1)}px);-webkit-backdrop-filter:blur(${r.toFixed(1)}px)">${isSel ? `<b>Blur${on ? "" : " · not at this moment"}</b><i></i><i></i><i></i><i></i>` : ""}</div>`;
-    }).join("");
+    }).join("") + draft(W, px);
     if (out !== sig) { layer.innerHTML = out; sig = out; }
+  }
+  // the blur being dragged out right now: really blurred as you drag, so you see what it will hide
+  function draft(W, px) {
+    const d = INK.cur; if (!d || !d.blur) return "";
+    const x = Math.min(d.x, d.x + d.w), y = Math.min(d.y, d.y + d.h), w = Math.abs(d.w), h = Math.abs(d.h);
+    if (w < 0.002 || h < 0.002) return "";
+    const r = (BLUR_SIGMA * W / 1080).toFixed(1);
+    return `<div class="bz draft${d.shape === "circle" ? " round" : ""}" style="left:${px(x)};top:${px(y)};width:${px(w)};height:${px(h)};backdrop-filter:blur(${r}px);-webkit-backdrop-filter:blur(${r}px)"></div>`;
   }
   (function loop() { try { render(); } catch {} requestAnimationFrame(loop); })();
 

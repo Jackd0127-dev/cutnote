@@ -23,7 +23,7 @@
   #pMusic .mu-list { display: grid; gap: 8px; margin-top: 12px; }
   /* rings are inset so the scroll box can never cut them off */
   .mu-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 9px 8px; border-radius: 12px;
-    background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); cursor: grab; user-select: none; transition: box-shadow .15s, background .15s; }
+    background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); cursor: default; user-select: none; transition: box-shadow .15s, background .15s; }
   .mu-row:hover { box-shadow: inset 0 0 0 1.5px var(--line-2); background: color-mix(in srgb, var(--ink) 3%, var(--panel)); }
   .mu-row.playing { box-shadow: inset 0 0 0 1.5px var(--accent-text); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
   .mu-play { position: relative; width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; cursor: pointer;
