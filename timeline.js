@@ -91,6 +91,30 @@ const clone = o => JSON.parse(JSON.stringify(o));
 // the AI edits row (changes.js) sits under the Notes row, only on a version that has logged edits
 const chgH = () => (window.Chg && Chg.has() ? CHG_H : 0);
 const LANES_TOP = () => RULER + NOTES_H + chgH();
+/* the blade: open scissors riding the cut line, blades pointing down it. They snap shut when you press (TL.blade.shut
+   eases to 1) and spring open again when you let go, so a cut feels like a cut. */
+TL.blade = { v: 0, to: 0, t0: 0, from: 0 };
+function bladeShut(to) { const b = TL.blade; b.from = bladeNow(); b.to = to; b.t0 = performance.now(); bladeTick(); }
+function bladeNow() { const b = TL.blade, k = Math.min(1, (performance.now() - b.t0) / (b.to ? 90 : 260)); if (k >= 1) return b.to;
+  const e = b.to ? 1 - Math.pow(1 - k, 3) : 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2);   // open overshoots a touch
+  return b.from + (b.to - b.from) * e; }
+function bladeTick() { draw(); if (performance.now() - TL.blade.t0 < 300 || (TL.cutFlash || []).some(f => performance.now() - f.t0 < 400)) requestAnimationFrame(bladeTick); else TL.cutFlash = []; }
+function bladeScissors(x, y, col) {
+  const shut = Math.max(-.1, Math.min(1.05, bladeNow())), a = (1 - shut) * 0.42 + 0.03;   // half the opening angle
+  ctx.save(); ctx.translate(x, y); ctx.lineCap = "round"; ctx.lineJoin = "round";
+  const arm = (s, pass) => {   // one blade and its handle, turned by s·a about the pivot; the blade points down the line
+    ctx.save(); ctx.rotate(s * a);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(s * -2.6, 7, 0, 15); ctx.quadraticCurveTo(s * 1.2, 7, 0, 0);   // blade
+    ctx.moveTo(0, 0); ctx.lineTo(s * 2.2, -6);   // shank
+    if (pass) { ctx.fill(); ctx.stroke(); } else ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(s * 3.6, -10, 3.4, 4.3, s * 0.35, 0, 7); ctx.stroke();   // finger ring
+    ctx.restore();
+  };
+  ctx.strokeStyle = TC["tl-bg"] || "#000"; ctx.fillStyle = TC["tl-bg"] || "#000"; ctx.lineWidth = 4.2; arm(-1, true); arm(1, true);   // a dark halo so it reads on any clip
+  ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1.8; arm(-1, true); arm(1, true);
+  ctx.fillStyle = TC["tl-bg"] || "#000"; ctx.beginPath(); ctx.arc(0, 0, 1.3, 0, 7); ctx.fill();   // pivot
+  ctx.restore();
+}
 const BLADE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="#000" stroke-width="4" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></g><g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></g></svg>')}") 12 12, crosshair`;
 
 /* ---------- the edit model ---------- */
@@ -98,7 +122,7 @@ function segs() { const e = S.ed; return e && e.segments && e.segments.length ? 
 // a footage piece can play slower or faster: sp 0.5 = half speed (twice as long on the timeline)
 const spOf = s => (s && +s.sp > 0 ? +s.sp : 1);
 const segLen = s => (s.out - s.in) / spOf(s);
-const segFxOn = x => !!(x.rev || x.flipH || x.flipV || x.crop || x.mute);
+const segFxOn = x => !!(x.rev || x.flipH || x.flipV || x.crop || x.mute || x.vol != null || x.fadeIn || x.fadeOut || x.op != null || x.tf);
 function seqEdited() { const s = segs(); return s.some(x => spOf(x) !== 1 || segFxOn(x)) || !(s.length === 1 && s[0].in < 1e-3 && Math.abs(s[0].out - (S.dur || 0)) < 1e-3); }
 function edActive() { return !!S.ed && (seqEdited() || Object.keys(S.ed.clips || {}).length > 0 || !!S.ed.format || Object.keys(S.ed.frame || {}).length > 0 || (S.ed.sfx || []).length > 0 || Object.keys(S.ed.lanes || {}).length > 0); }
 function progDur() { return segs().reduce((a, s) => a + segLen(s), 0); }
@@ -132,7 +156,7 @@ const sfxItems = () => (S.ed && S.ed.sfx) || [];
 // kind "ext" = audio taken out of the footage (Extract audio): it plays the footage's own sound from `off` (source time)
 // kind "music" = a track from the project's Music/ folder (Music tab): file "Music/<name>", on the Music track (2 rows), same
 // move / trim / slip / fades / volume as a sound effect; the blade splits it, and deleting a piece closes the gap after it
-const sfxType = it => it.kind === "ext" ? "ext" : it.kind === "music" ? "music" : "sfx";
+const sfxType = it => it.kind === "ext" ? "ext" : it.kind === "music" ? "music" : it.kind === "blur" ? "blur" : "sfx";
 function sfxClips() { return sfxItems().map(it => ({ key: "sfx:" + it.u, id: it.name || it.id, type: sfxType(it), sfx: it, start: it.start, end: it.start + it.dur, text: "" })); }
 // where a placed sound's file is served from: the Cutnote library, or the opened folder for music
 const sfxSrc = it => it.kind === "music" ? "/f/" + String(it.file || "").split("/").map(encodeURIComponent).join("/") : "/lib/" + it.file;
@@ -153,13 +177,13 @@ function pieces(a, b) {
 function editable(c) { if (c && c.sfx) return !!S.comp; return S.comp && S.comp.kind === "code" && c !== mainClip(); }
 
 /* ---------- track switches (eye / speaker in the track headers) ---------- */
-const LANE_SW = { prog: ["mute", "hide"], wave: ["mute"], lib: ["hide"], video: ["mute", "hide"], other: ["hide"], cap: ["hide"], audio: ["mute"], sfx: ["mute"], ext: ["mute"], music: ["mute"] };
+const LANE_SW = { prog: ["mute", "hide"], wave: ["mute"], lib: ["hide"], video: ["mute", "hide"], other: ["hide"], cap: ["hide"], blur: ["hide"], audio: ["mute"], sfx: ["mute"], ext: ["mute"], music: ["mute"] };
 const laneKey = ln => ["prog", "wave", "lib"].includes(ln.type) ? ln.type : ln.type + ":" + (ln.row || 0);
 const laneSw = k => (S.ed && S.ed.lanes && S.ed.lanes[k]) || {};
 /* Whole tracks (prog, wave, lib) keep one switch each. Packed tracks (b-roll, overlays, captions, sounds) repack their
    rows when clips are trimmed or moved, so their switches live on the clips themselves: S.ed.lanes.clips =
    {"<clip key>": {hide, mute, id, type}}. A row's eye/speaker switches every clip on it at that moment. */
-const PACKED = ["video", "other", "cap", "audio", "sfx", "ext", "music"];
+const PACKED = ["video", "other", "cap", "blur", "audio", "sfx", "ext", "music"];
 const swOf = key => (S.ed && S.ed.lanes && S.ed.lanes.clips && S.ed.lanes.clips[key]) || {};
 const clipSw = c => swOf(c.key);
 const rowClips = ln => (ln.clips || []).filter(c => !eff(c).del);
@@ -402,31 +426,41 @@ function edSummary() {
     if (o.dx || o.dy) bits.push(`move it ${o.dx ? Math.abs(Math.round(o.dx)) + " px " + (o.dx > 0 ? "right" : "left") : ""}${o.dx && o.dy ? " and " : ""}${o.dy ? Math.abs(Math.round(o.dy)) + " px " + (o.dy > 0 ? "down" : "up") : ""} (CSS translate in its own pixels, which are canvas pixels unless a parent is scaled; the whole time it's on screen)`);
     if (o.s && Math.abs(o.s - 1) > 1e-3) bits.push(`scale it to ${Math.round(o.s * 100)}% (CSS scale around its transform origin)`);
     if (o.color) bits.push(`make its text colour ${o.color}`);
+    if (o.op != null) bits.push(`set its opacity to ${Math.round(o.op * 100)}%`);
     if (o.text != null) bits.push(`change its text${o.was != null ? ` from "${one(o.was).slice(0, 120)}"` : ""} to "${one(o.text).slice(0, 300)}"`);
     if (bits.length) out.push(isMainKey(key) ? `Your footage itself on the frame: ${bits.join("; ")}` : `On the frame, ${one(o.name || key)} (element ${key}${key[0] === "/" ? ", child path from the composition root" : ""}): ${bits.join("; ")}`);
   }
   ss.forEach((s, i) => {
     const bits = [s.rev && "play it in reverse (video and audio)", s.flipH && "mirror it left to right", s.flipV && "flip it upside down",
       s.crop && `crop it: ${Math.round(s.crop.l * 100)}% off the left, ${Math.round(s.crop.r * 100)}% off the right, ${Math.round(s.crop.t * 100)}% off the top, ${Math.round(s.crop.b * 100)}% off the bottom (leave the cropped area black, don't zoom)`,
-      s.mute && "take its audio out (it now lives on the Audio track, see below)"].filter(Boolean);
+      s.mute && "take its audio out (it now lives on the Audio track, see below)",
+      s.vol != null && `set its volume to ${Math.round(s.vol * 100)}% (${volDb(s.vol)})`,
+      s.fadeIn > 0 && `fade it in from black (picture and sound) over ${(+s.fadeIn).toFixed(2)} s`, s.fadeOut > 0 && `fade it out to black (picture and sound) over ${(+s.fadeOut).toFixed(2)} s`,
+      s.op != null && `opacity ${Math.round(s.op * 100)}% over black`,
+      s.tf && `scale it to ${Math.round((s.tf.s || 1) * 100)}%${s.tf.dx || s.tf.dy ? ` and move it ${Math.round(s.tf.dx || 0)} px across, ${Math.round(s.tf.dy || 0)} px down` : ""} on the ${S.W}×${S.H} frame (black where it no longer covers)`].filter(Boolean);
     if (bits.length) out.push(`Footage ${fmt(s.in)}–${fmt(s.out)}: ${bits.join("; ")}`);
   });
   for (const [key, o] of Object.entries((S.ed && S.ed.clips) || {})) {
     const c = S.clips.find(x => x.key === key); if (!c || o.del) continue;
-    const bits = [o.rev && "play it in reverse", o.flipH && "mirror it left to right", o.flipV && "flip it upside down", o.crop && `crop ${Math.round(o.crop.l * 100)}% left, ${Math.round(o.crop.r * 100)}% right, ${Math.round(o.crop.t * 100)}% top, ${Math.round(o.crop.b * 100)}% bottom`].filter(Boolean);
-    if (bits.length) out.push(`${c.id} [b-roll]: ${bits.join("; ")}`);
+    const bits = [o.rev && "play it in reverse", o.flipH && "mirror it left to right", o.flipV && "flip it upside down", o.crop && `crop ${Math.round(o.crop.l * 100)}% left, ${Math.round(o.crop.r * 100)}% right, ${Math.round(o.crop.t * 100)}% top, ${Math.round(o.crop.b * 100)}% bottom`,
+      o.vol != null && `volume ${Math.round(o.vol * 100)}% (${volDb(o.vol)})`, o.fadeIn > 0 && `fade it in over ${(+o.fadeIn).toFixed(2)} s`, o.fadeOut > 0 && `fade it out over ${(+o.fadeOut).toFixed(2)} s`].filter(Boolean);
+    if (bits.length) out.push(`${c.id} [${c.type === "cap" ? "caption" : c.type === "audio" ? "sound" : c.type === "video" ? "b-roll" : "overlay"}]: ${bits.join("; ")}`);
   }
   for (const it of sfxItems().filter(x => x.kind === "ext")) {
     const P = toE(it.start), opts = [it.vol != null && it.vol !== 1 && `volume ${Math.round(it.vol * 100)}%`, it.fadeIn > 0 && `fade in ${it.fadeIn.toFixed(2)} s`, it.fadeOut > 0 && `fade out ${it.fadeOut.toFixed(2)} s`,
       it.sp > 0 && it.sp !== 1 && `at ${it.sp}× speed like its footage`, it.rev && "reversed like its footage", it.denoise && "reduce background noise", it.voice && "make the voice clearer (EQ: cut below 80 Hz, lift 2–5 kHz)", it.norm && "even out the loudness (-14 LUFS)", it.mute && "muted"].filter(Boolean);
     out.push(`${swOf("sfx:" + it.u).mute ? "(Muted, leave out) " : ""}Footage audio, separated: play the footage's own sound from ${fmt(it.off)} (${(it.dur * (it.sp || 1)).toFixed(2)} s of it) for ${it.dur.toFixed(2)} s at ${fmt(P)} on the edited timeline${opts.length ? ": " + opts.join(", ") : ""}`);
   }
-  for (const it of sfxItems().filter(x => x.kind !== "ext" && x.kind !== "music")) {
+  for (const it of sfxItems().filter(x => x.kind === "blur")) {
+    const P = toE(it.start), px = (v, n) => Math.round(v * n), hidden = swOf("sfx:" + it.u).hide;
+    out.push(`${hidden ? "(Switched off, leave out) " : ""}Blur out private information: ${it.shape === "circle" ? "an ellipse" : "a box"} at x ${px(it.x, S.W)}–${px(it.x + it.w, S.W)}, y ${px(it.y, S.H)}–${px(it.y + it.h, S.H)} on the ${S.W}×${S.H} frame, from ${fmt(P)} to ${fmt(P + it.dur)} on the edited timeline (composition time ${fmt(it.start)}). Strong Gaussian blur (about ${Math.round((it.amt || 1) * 24 * S.W / 1080)} px) over just that area with a soft edge, so what's under it can't be read; if what it covers moves, keep the blur over it`);
+  }
+  for (const it of sfxItems().filter(x => x.kind !== "ext" && x.kind !== "music" && x.kind !== "blur")) {
     const P = toE(it.start), muted = swOf("sfx:" + it.u).mute;
     out.push(`${muted ? "(Muted, leave out) " : ""}Sound effect "${it.name || it.id}" (Cutnote library file library/${it.file}) at ${fmt(P)} on the edited timeline (composition time ${fmt(it.start)}), ${it.dur.toFixed(2)} s${it.off > 0.005 ? `, starting ${it.off.toFixed(2)} s into the sound` : ""}, volume ${Math.round((it.vol == null ? 1 : it.vol) * 100)}%`);
   }
   for (const it of sfxItems().filter(x => x.kind === "music").sort((a, b) => (a.row || 0) - (b.row || 0) || toE(a.start) - toE(b.start))) out.push(musicLine(it));
-  const NAMES = { prog: "Footage", wave: "Footage audio", lib: "Library", video: "B-roll", other: "Overlays", cap: "Captions", audio: "Sound", sfx: "Sound FX", ext: "Audio", music: "Music" };
+  const NAMES = { prog: "Footage", wave: "Footage audio", lib: "Library", video: "B-roll", other: "Overlays", cap: "Captions", blur: "Blur", audio: "Sound", sfx: "Sound FX", ext: "Audio", music: "Music" };
   for (const [k, o] of Object.entries((S.ed && S.ed.lanes) || {})) {
     if (k === "clips") continue;
     if (o.hide) out.push(k === "prog" ? "Footage track switched off: show black where the footage is (keep its timing and audio)" : `${NAMES[k] || k} track switched off: leave it out`);
@@ -436,7 +470,7 @@ function edSummary() {
   const name = c => c.key.startsWith("#") || c.sfx ? c.id : `${c.id}${c.type === "cap" && c.text ? ` "${c.text.replace(/\s+/g, " ").trim().slice(0, 40)}"` : ""} at ${fmt(toE(eff(c).start))}`;
   for (const what of ["hide", "mute"]) for (const t of PACKED) {
     const cs = Object.entries((S.ed && S.ed.lanes && S.ed.lanes.clips) || {}).filter(([, o]) => o[what]).map(([key]) => clipBy(key)).filter(c => c && c.type === t && !eff(c).del);
-    if (!cs.length || (what === "mute" && (t === "sfx" || t === "ext" || t === "music"))) continue;   // muted sounds are marked on their own lines above
+    if (!cs.length || (what === "mute" && (t === "sfx" || t === "ext" || t === "music")) || t === "blur") continue;   // switched-off blurs are marked on their own lines   // muted sounds are marked on their own lines above
     const ids = cs.map(name).join(", ");
     out.push(what === "hide" ? `${NAMES[t]} switched off: leave these clips out (keep everything else on their rows): ${ids}` : `${NAMES[t]} muted: no audio from these clips: ${ids}`);
   }
@@ -514,10 +548,10 @@ function feName(el) {
 }
 function applyVideoFe() {   // plain video file: move/resize the <video> itself (dx, dy in video pixels)
   const v = S.player && S.player.el; if (!v || v.tagName !== "VIDEO") return;
-  const o = feEdits()["@main"] || {}, b = v.getBoundingClientRect(), s0 = parseFloat(getComputedStyle(v).scale) || 1;
-  const k = (b.width / s0) / (v.videoWidth || S.W);
-  v.style.translate = o.dx || o.dy ? `${(o.dx || 0) * k}px ${(o.dy || 0) * k}px` : "";
-  v.style.scale = o.s && o.s !== 1 ? String(o.s) : "";
+  const o = feEdits()["@main"] || {}, t = curSeg().tf || {}, b = v.getBoundingClientRect(), s0 = parseFloat(getComputedStyle(v).scale) || 1;
+  const k = (b.width / s0) / (v.videoWidth || S.W), dx = (o.dx || 0) + (t.dx || 0), dy = (o.dy || 0) + (t.dy || 0), sc = (o.s || 1) * (t.s || 1);
+  v.style.translate = dx || dy ? `${dx * k}px ${dy * k}px` : "";
+  v.style.scale = sc !== 1 ? String(sc) : "";
 }
 function applyFrameEdits(fr) {
   if (fr && fr.d === document) { applyVideoFe(); return; }
@@ -532,10 +566,11 @@ function applyFrameEdits(fr) {
     const el = feResolve(key, d); if (el && o.text != null) feRetype(el, o.text, d);
   }
   for (const [key, o] of Object.entries(feEdits())) {
-    const el = feResolve(key, d); if (!el || !(o.dx || o.dy || (o.s && o.s !== 1) || o.hide || o.color)) continue;
+    const el = feResolve(key, d); if (!el || !(o.dx || o.dy || (o.s && o.s !== 1) || o.hide || o.color || o.op != null)) continue;
     const id = "f" + n++, sel = `[data-hfr-fe="${id}"]`; el.setAttribute("data-hfr-fe", id);
     if (o.hide) { rules.push(`${sel}{visibility:hidden !important}`); continue; }
     if (o.dx || o.dy || (o.s && o.s !== 1)) rules.push(`${sel}{translate:${+o.dx || 0}px ${+o.dy || 0}px !important;scale:${+o.s || 1} !important}`);
+    if (o.op != null && !isMainKey(key)) rules.push(`${sel}{filter:opacity(${Math.max(0, Math.min(1, +o.op))}) !important}`);   // the footage's own opacity is set by mainFx
     if (/^#[0-9a-f]{6}$/i.test(o.color || "")) rules.push(`${sel},${sel} *{color:${o.color} !important;-webkit-text-fill-color:${o.color} !important}`);
   }
   st.textContent = rules.join("\n");
@@ -659,7 +694,7 @@ function feSet(key, patch, name) {
   const o = Object.assign({}, S.ed.frame[key] || {}, patch);
   for (const k of Object.keys(o)) if (o[k] == null) delete o[k];
   if (name && !o.name) o.name = name;
-  if (!o.dx && !o.dy && (!o.s || o.s === 1) && !o.hide && o.text == null && !o.color) delete S.ed.frame[key]; else S.ed.frame[key] = o;
+  if (!o.dx && !o.dy && (!o.s || o.s === 1) && !o.hide && o.text == null && !o.color && o.op == null) delete S.ed.frame[key]; else S.ed.frame[key] = o;
 }
 // pointer down on the frame with the select tool, after no drawing mark was hit
 function feDown(e) {
@@ -843,7 +878,7 @@ function rateTick() {
   TL.curSp = sp;
 }
 function seqTick() {
-  rateTick(); sfxTick(); mainFx();
+  rateTick(); sfxTick(); mainFx(); if (window.ClipFxTick) ClipFxTick();
   if (!S.playing || !seqEdited() || TL.drag) return;
   const ss = segs(), t = S.t, eps = 0.5 / FPS, now = performance.now();
   if (TL.jumpUntil && now < TL.jumpUntil) return;   // a jump just happened: let the player land first
@@ -947,18 +982,46 @@ function mainMediaAt(t) {
   return t - (m && S.comp && S.comp.kind === "code" ? m.start : 0) + off;
 }
 // what the piece under the playhead asks of the footage: mirrored, cropped, muted (its audio taken out)
-function curSeg() { const ss = segs(); const i = TL.playSeg != null && ss[TL.playSeg] ? TL.playSeg : segAtE(toE(S.t)); return ss[i] || {}; }
+function curSegI() { const ss = segs(); return TL.playSeg != null && ss[TL.playSeg] ? TL.playSeg : segAtE(toE(S.t)); }
+function curSeg() { return segs()[curSegI()] || {}; }
+// how far a piece's fades have it at this moment: 0 (black / silent) to 1
+function segFadeAt(i, E) {
+  const s = segs()[i]; if (!s || !(s.fadeIn || s.fadeOut)) return 1;
+  const L = segLen(s), at = (E == null ? toE(S.t) : E) - segStarts()[i];
+  let a = 1; if (s.fadeIn) a = Math.min(a, at / s.fadeIn); if (s.fadeOut) a = Math.min(a, (L - at) / s.fadeOut);
+  return Math.max(0, Math.min(1, a));
+}
 function mainFx(force) {
   const el = mainEl(); if (!el) return;
-  const s = curSeg(), c = s.crop;
+  const i = curSegI(), s = segs()[i] || {}, c = s.crop, fa = segFadeAt(i);
   const rot = s.flipH && s.flipV ? "z 180deg" : s.flipH ? "y 180deg" : s.flipV ? "x 180deg" : "";
   const clip = c ? insetFor(c, s.flipH, s.flipV) : "";
   const muted = !!(laneSw("prog").mute || laneSw("wave").mute || s.mute);
-  const sig = rot + "|" + clip + "|" + muted;
+  const op = (s.op == null ? 1 : s.op) * fa, vol = (s.vol == null ? 1 : s.vol) * fa, tf = s.tf ? JSON.stringify(s.tf) : "";
+  const sig = rot + "|" + clip + "|" + muted + "|" + op.toFixed(3) + "|" + vol.toFixed(3) + "|" + tf;
   if (!force && el._mfx === sig) return;
-  el._mfx = sig;
+  const tfChanged = (el._mtf || "") !== tf; el._mfx = sig; el._mtf = tf;
   el.style.rotate = rot; el.style.clipPath = clip;
-  muteMain(muted);
+  el.style.filter = op < 0.999 ? `opacity(${op.toFixed(3)})` : "";   // over the black stage: fading the footage fades it to black
+  if (tfChanged || force) mainTf(el, s.tf);
+  muteMain(muted); if (!muted) mainVol(vol);
+}
+// a footage piece's own scale and position (canvas px), on top of any move made to the whole footage on the frame
+function mainTf(el, t) {
+  if (S.comp && S.comp.kind === "video") { applyVideoFe(); return; }
+  const m = mainClip(), o = (m && m.elId && feEdits()["#" + m.elId]) || {};
+  if (!t) { el.style.removeProperty("translate"); el.style.removeProperty("scale"); return; }
+  el.style.setProperty("translate", `${(o.dx || 0) + (t.dx || 0)}px ${(o.dy || 0) + (t.dy || 0)}px`, "important");
+  el.style.setProperty("scale", String((o.s || 1) * (t.s || 1)), "important");
+}
+// a footage piece's volume (and its fades). A page can't play louder than 100%: louder plays at full here and in the export.
+function mainVol(v) {
+  const m = mainMedia(); if (!m) return;
+  if (S.comp && S.comp.kind === "video") { const w = Math.min(1, Math.max(0, v)); if (Math.abs(m.volume - w) > 1e-3) m.volume = w; return; }
+  if (m._cnV0 === undefined) m._cnV0 = m.getAttribute("data-volume");
+  const base = m._cnV0 == null ? 1 : +m._cnV0 || 1;
+  if (Math.abs(v - 1) < 1e-3) { if (m._cnV0 == null) m.removeAttribute("data-volume"); else m.setAttribute("data-volume", m._cnV0); m.volume = Math.min(1, base); return; }
+  const w = Math.min(1, Math.max(0, v * base)); m.setAttribute("data-volume", w.toFixed(3)); m.volume = w;
 }
 // crop sides as seen on screen -> inset() in the element's own (mirrored) coordinates
 function insetFor(c, fh, fv) {
@@ -997,6 +1060,7 @@ function liveT() {
 function sfxTick() {
   const keep = new Set(), E = toE(liveT()), run = S.playing && !(TL.drag && TL.drag.kind !== "click");
   for (const it of sfxItems()) {
+    if (it.kind === "blur") continue;   // a blur is a picture edit: nothing to play
     keep.add(it.u);
     const ext = it.kind === "ext", src = ext ? mainSrc() : sfxSrc(it); if (!src) continue;
     let a = SFXA.get(it.u);
@@ -1201,6 +1265,7 @@ function layoutLanes() {
     ...rowsOf("video", 3).map((r, i) => ({ ...r, label: i ? "" : "B-roll", h: ROW_H, row: i })),
     ...rowsOf("other", 6).map((r, i) => ({ ...r, label: i ? "" : "Overlays", h: ROW_H, row: i })),
     ...rowsOf("cap", 2).map((r, i) => ({ ...r, label: i ? "" : "Captions", h: CAP_H, row: i })),
+    ...rowsOf("blur", 4).map((r, i) => ({ ...r, label: i ? "" : "Blur", h: ROW_H, row: i })),   // private things blurred out (blurfx.js)
     ...rowsOf("audio", 3).map((r, i) => ({ ...r, label: i ? "" : "Sound", h: SFX_H, row: i })),
     ...(() => { if (!S.comp) return []; const r = rowsOf("sfx", 8); if (!r.length) r.push({ type: "sfx", clips: [], spans: [] }); return r.map((x, i) => ({ ...x, label: i ? "" : "Sound FX", h: ROW_H, row: i })); })(),
     // Music: shown once a track is placed, or as a drop zone while one is dragged in from the Music tab
@@ -1229,7 +1294,7 @@ const TC = {};
 function readTheme() {
   const cs = getComputedStyle(document.documentElement);
   for (const k of ["accent", "dim", "faint", "ink", "fix", "change", "remember", "done", "video", "audio", "cap", "cap-ink", "other", "tl-bg", "tl-ruler", "tl-grid", "tl-beyond", "tl-head",
-    "tl-band", "tl-tick", "tl-line", "tl-prog", "tl-edge", "tl-label-bg", "tl-label", "playhead", "cut", "snap", "blade", "panel", "sfx", "music", "music-ink", "tl-fade", "warn"]) TC[k] = cs.getPropertyValue("--" + k).trim();
+    "tl-band", "tl-tick", "tl-line", "tl-prog", "tl-edge", "tl-label-bg", "tl-label", "playhead", "cut", "snap", "blade", "panel", "sfx", "blur", "blur-ink", "music", "music-ink", "tl-fade", "warn"]) TC[k] = cs.getPropertyValue("--" + k).trim();
 }
 readTheme();
 const css = v => TC[v.slice(2)] || getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -1244,16 +1309,21 @@ function draw() {
   const v0 = S.view.start, v1 = v0 + S.view.len, PD = progDur();
   ctx.font = "10px -apple-system, system-ui, sans-serif"; ctx.textBaseline = "alphabetic";
 
-  // lanes
-  let y = LANES_TOP() + 4; const geom = [];
+  // lanes: when they don't all fit, they scroll up and down under the ruler (wheel over them, or drag a clip to the edge)
+  const LT = LANES_TOP(), contentH = TL.lanes.reduce((a, ln) => a + ln.h + 3, 0) + 10;
+  TL.maxScroll = Math.max(0, Math.round(contentH - (h - LT - 4)));
+  TL.scrollY = Math.max(0, Math.min(TL.maxScroll, TL.scrollY || 0));
+  let y = LT + 4 - TL.scrollY; const geom = [];
   for (const ln of TL.lanes) { geom.push({ ln, y, h: ln.h }); y += ln.h + 3; }
   TL.geom = geom;
+  const lanesClip = x0 => { ctx.save(); ctx.beginPath(); ctx.rect(x0, LT, w - x0, h - LT); ctx.clip(); };
+  const ll = document.getElementById("libLane"); if (ll && ll._lt !== LT) { ll._lt = LT; ll.style.clipPath = `inset(${LT}px 0 0 0)`; }
   ctx.save(); ctx.beginPath(); ctx.rect(G, 0, w - G, h); ctx.clip();
   // grid
   const steps = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120];
   const stp = steps.find(s => s / S.view.len * (w - G) >= 70) || 300;
   // lane bands
-  for (const g of geom) { ctx.fillStyle = TC["tl-band"]; ctx.fillRect(G, g.y - 1, w - G, g.h + 2); }
+  lanesClip(G); for (const g of geom) { ctx.fillStyle = TC["tl-band"]; ctx.fillRect(G, g.y - 1, w - G, g.h + 2); } ctx.restore();
   ctx.strokeStyle = TC["tl-grid"]; ctx.beginPath();
   for (let t = Math.ceil(v0 / stp) * stp; t <= v1; t += stp) { const x = Math.round(X(t)) + .5; ctx.moveTo(x, RULER); ctx.lineTo(x, h); }
   ctx.stroke();
@@ -1266,7 +1336,9 @@ function draw() {
     ctx.fillStyle = css("--accent"); if (S.inT != null) ctx.fillRect(a, RULER, 2, h); if (S.outT != null) ctx.fillRect(b - 2, RULER, 2, h);
   }
   const starts = segStarts(), ss = segs();
+  lanesClip(G);
   for (const g of geom) {
+    if (g.y + g.h < LT || g.y > h) continue;
     const ln = g.ln, sw = laneSw(laneKey(ln)), dimOf = o => o.hide || o.mute ? 0.38 : 1;
     ctx.globalAlpha = PACKED.includes(ln.type) ? 1 : dimOf(sw);
     if (ln.type === "prog") drawProgram(g, ss, starts, v0, v1);
@@ -1285,6 +1357,7 @@ function draw() {
       }
     }
   }
+  ctx.restore();
   // notes
   for (const n of S.notes) {
     if (!S.comp || n.comp !== S.comp.id) continue;
@@ -1292,8 +1365,7 @@ function draw() {
     const col = n.status === "done" ? css("--done") : css("--" + (n.kind || "fix"));
     const x = X(toE(n.t)), ny = RULER;
     if (n.end != null) { ctx.fillStyle = col + "44"; ctx.fillRect(x, ny + 3, X(toE(n.end)) - x, NOTES_H - 6); }
-    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x - 5, ny + 2); ctx.lineTo(x + 5, ny + 2); ctx.lineTo(x, ny + NOTES_H - 1); ctx.fill();
-    if (S.sel === n.id) { ctx.strokeStyle = TC.playhead; ctx.lineWidth = 1.5; ctx.stroke(); ctx.lineWidth = 1; }
+    notePin(x, ny, col, n.status === "done", S.sel === n.id);
   }
   if (window.Chg && chgH()) Chg.paint(h);   // AI edits: their markers, and the picked one's band down every track
   // drag ghosts: insertion marker for reorder, snap line
@@ -1309,9 +1381,14 @@ function draw() {
   // razor preview
   // razor preview: the line shows where the cut will really land, so it eases onto the playhead (or a cut) when snapping is on
   if (TL.tool === "razor" && TL.hoverX != null && TL.hoverX > G) {
-    const sn = snapE(T(TL.hoverX)), bx = sn.s != null ? Math.round(X(sn.E)) : TL.hoverX;
-    ctx.strokeStyle = sn.s != null ? TC.snap : TC.blade; ctx.lineWidth = sn.s != null ? 2 : 1.5; ctx.beginPath(); ctx.moveTo(bx + .5, RULER); ctx.lineTo(bx + .5, h); ctx.stroke(); ctx.lineWidth = 1;
+    const sn = snapE(T(TL.hoverX)), bx = sn.s != null ? Math.round(X(sn.E)) : TL.hoverX, col = sn.s != null ? TC.snap : TC.blade;
+    ctx.strokeStyle = col; ctx.globalAlpha = .9; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(bx + .5, RULER); ctx.lineTo(bx + .5, h); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.lineWidth = 1;
     if (sn.s != null) { ctx.fillStyle = TC.snap; ctx.beginPath(); ctx.moveTo(bx - 4.5, RULER); ctx.lineTo(bx + 5.5, RULER); ctx.lineTo(bx + .5, RULER + 6); ctx.fill(); }
+    bladeScissors(bx + .5, Math.max(RULER + 14, Math.min(h - 14, TL.hoverY || RULER + 30)), col);
+  }
+  for (const f of TL.cutFlash || []) {   // a cut just made: the line flashes and fades
+    const k = 1 - (performance.now() - f.t0) / 380; if (k <= 0) continue;
+    ctx.fillStyle = TC.blade; ctx.globalAlpha = k * .55; ctx.fillRect(X(f.E) - 3 * k - .5, RULER, 6 * k + 1, h); ctx.globalAlpha = 1;
   }
   ctx.restore();
   if (window.LibDrawer) LibDrawer.paintLane();
@@ -1346,13 +1423,20 @@ function draw() {
   const noteCount = S.notes.filter(n => S.comp && n.comp === S.comp.id && n.status !== "done").length;
   head(RULER + 2, NOTES_H, TC.fix, "Notes" + (noteCount ? " · " + noteCount : ""));
   if (chgH()) head(RULER + NOTES_H + 2, CHG_H - 2, TC.accent, Chg.headLabel());
+  lanesClip(0);
   for (const g of geom) {
+    if (g.y + g.h < LT || g.y > h) continue;
     const t = g.ln.type, col = t === "prog" ? TC.video : t === "wave" ? TC.audio : t === "cap" ? TC.cap : t === "lib" ? "#39ff88" : t === "sfx" ? TC.sfx : TC[t] || TC.dim;
     const sub2 = t === "prog" ? (segs().length > 1 ? segs().length + " pieces" : "1 piece") : "";
     head(g.y, g.h, col, g.ln.label, sub2);
     const sw = laneState(g.ln);
     const lk = laneKey(g.ln), hk = TL.hoverIcon ? laneKey(TL.hoverIcon.g) + TL.hoverIcon.what : "";   // by key: a toggle rebuilds the lanes
     for (const ic of laneIcons(g.ln)) laneIcon(ic.what, ic.x + 7, g.y + g.h / 2, g.h, swState(lk + ic.what, !!sw[ic.what], hk === lk + ic.what, TL.swPress === lk + ic.what, swNow));
+  }
+  ctx.restore();
+  if (TL.maxScroll > 0) {   // where you are in the tracks: a slim bar on the right edge
+    const room = h - LT - 8, th = Math.max(24, room * room / (room + TL.maxScroll)), ty = LT + 4 + (room - th) * TL.scrollY / TL.maxScroll;
+    ctx.fillStyle = TC.faint; ctx.globalAlpha = TL.scrollHot ? 0.7 : 0.4; rr(w - 6, ty, 4, th, 2); ctx.fill(); ctx.globalAlpha = 1;
   }
   // playhead + time readout
   const px = Math.round(X(toE(S.t))) + .5;
@@ -1436,7 +1520,8 @@ function drawProgram(g, ss, starts, v0, v1) {
     { const lbl = fmt(s.in) + "–" + fmt(s.out), tw = ctx.measureText(lbl).width + 8;   // its source range, when it fits
       const lx = dodgePlayhead(Math.max(x0, G) + 4, tw, Math.max(x0, G) + 4, x1 - 4);   // never under the playhead line
       if (lx != null) { ctx.fillStyle = TC["tl-label-bg"]; rr(lx, g.y + 4, tw, 14, 3); ctx.fill(); ctx.fillStyle = TC["tl-label"]; ctx.fillText(lbl, lx + 4, g.y + 14); } }
-    const fxs = [s.rev && "Reversed", (s.flipH || s.flipV) && "Mirrored", s.crop && "Cropped", s.mute && "Audio out"].filter(Boolean);
+    const fxs = [s.rev && "Reversed", (s.flipH || s.flipV) && "Mirrored", s.crop && "Cropped", s.mute && "Audio out",
+      (s.fadeIn || s.fadeOut) && "Fades", s.vol != null && !s.mute && `Vol ${Math.round(s.vol * 100)}%`, s.op != null && `${Math.round(s.op * 100)}% opacity`, s.tf && "Moved"].filter(Boolean);
     if (fxs.length && wv > 60) {   // what's been done to this piece
       ctx.font = "600 9.5px -apple-system, system-ui, sans-serif"; let bx = x0 + 4;
       for (const f of fxs) { const w2 = ctx.measureText(f).width + 10; if (bx + w2 > x1 - 50) break; ctx.fillStyle = "rgba(10,14,24,.72)"; rr(bx, g.y + g.h - 18, w2, 14, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillText(f, bx + 5, g.y + g.h - 8); bx += w2 + 4; }
@@ -1493,7 +1578,7 @@ function laneLabels(g) {
     const text = c.type === "cap" ? c.text : c.id + (c.type === "other" && c.text ? "  " + c.text : "") + (c.sfx && c.sfx.vol != null && c.sfx.vol !== 1 ? "  " + Math.round(c.sfx.vol * 100) + "%" : "");
     if (!text) return;
     ctx.font = (c.sfx ? "600 " : "") + (g.h >= 18 ? "11px" : "10px") + " -apple-system, system-ui, sans-serif";
-    const inkIn = c.type === "cap" ? TC["cap-ink"] : c.type === "music" ? TC["music-ink"] : c.sfx ? "#2a1500" : "#fff";
+    const inkIn = c.type === "cap" ? TC["cap-ink"] : c.type === "music" ? TC["music-ink"] : c.type === "blur" ? TC["blur-ink"] : c.sfx ? "#2a1500" : "#fff";
     const nx = items.slice(k + 1).find(o => o.x0 > it.x0 + 0.5), nextX = nx ? nx.x0 : W;
     const sp = c.sfx ? 1 : eff(c).sp, badge = sp !== 1 && it.x1 - it.x0 > 40 && it.x1 <= nextX ? ctx.measureText(sp + "×").width + 12 : 0;   // leave the speed badge clear
     const x0 = Math.max(G, it.x0), start = Math.max(x0 + 5, lastEnd + 6), end = Math.min(it.x1 - badge, nextX, W) - 5, room = end - start;
@@ -1514,7 +1599,11 @@ function drawClip(c, g, alpha) {
     const E = toE(S.t), on = c.sfx ? a <= E && E < b : e.start <= S.t && S.t < e.end;
     ctx.globalAlpha = A * (e.del ? .2 : on ? 1 : .72);
     ctx.fillStyle = col; rr(x0, g.y, wv, g.h, 3); ctx.fill();
-    if (c.sfx) {   // the sound's own waveform
+    if (c.type === "blur" && wv > 6) {   // a blur block: soft frosted stripes, so it reads as "blurred" at a glance
+      ctx.save(); rr(x0, g.y, wv, g.h, 3); ctx.clip(); ctx.strokeStyle = "rgba(255,255,255,.28)"; ctx.lineWidth = 3; ctx.beginPath();
+      for (let x = Math.max(x0, G) - g.h; x < x1; x += 9) { ctx.moveTo(x, g.y + g.h); ctx.lineTo(x + g.h, g.y); }
+      ctx.stroke(); ctx.restore();
+    } else if (c.sfx) {   // the sound's own waveform
       const wvs = TL.media && TL.media.wave, mstart = (mainClip() || {}).start || 0;
       const pk = c.type === "ext" ? (wvs ? { ext: true } : null) : c.type === "music" ? window.MusicDrawer && MusicDrawer.peaksFor(c.sfx.file) : window.SfxDrawer && SfxDrawer.peaksFor(c.sfx.id);
       if (pk && wv > 6) {
@@ -1552,12 +1641,26 @@ function drawFades(it, x0, x1, g) {
   ctx.stroke(); ctx.restore();
 }
 
+/* a note's pin on the Notes row: a round head on a short tail that points at its moment. Done notes are hollow;
+   the picked one gets a ring. */
+function notePin(x, top, col, done, sel) {
+  const r = 5.2, cy = top + 7.5, tip = top + NOTES_H - 1.5;
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 3; ctx.shadowOffsetY = 1;
+  ctx.beginPath(); ctx.arc(x, cy, r, Math.PI * 0.82, Math.PI * 2.18); ctx.lineTo(x, tip); ctx.closePath();
+  ctx.fillStyle = col; ctx.fill(); ctx.shadowColor = "transparent";
+  ctx.fillStyle = done ? TC["tl-bg"] : "rgba(255,255,255,.92)";
+  ctx.beginPath(); ctx.arc(x, cy, done ? r - 1.9 : 1.9, 0, 7); ctx.fill();
+  if (sel) { ctx.strokeStyle = TC.playhead; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x, cy, r + 2.2, 0, 7); ctx.stroke(); }
+  ctx.restore();
+}
+
 /* ---------- pointer ---------- */
 function hitAt(x, y) {
   if (y < RULER) return { zone: "ruler" };
   if (y < RULER + NOTES_H + 2) return { zone: "notes" };
   if (chgH() && y < LANES_TOP() + 2) return { zone: "chg" };
-  const g = (TL.geom || []).find(g => y >= g.y - 1 && y < g.y + g.h + 2); if (!g) return { zone: "empty" };
+  const g = (TL.geom || []).find(g => y >= g.y - 1 && y < g.y + g.h + 2); if (!g || y < LANES_TOP()) return { zone: "empty" };
   const E = T(x);
   if (g.ln.type === "prog" || g.ln.type === "wave") {
     const ss = segs(), st = segStarts(), n = ss.length;
@@ -1596,7 +1699,7 @@ function snapE(E, ignore) {
 }
 function cutNear(x) { const st = segStarts(); let best = null, bd = 10; for (let i = 1; i < st.length; i++) { const d = Math.abs(X(st[i]) - x); if (d < bd) { bd = d; best = i; } } return best; }
 function iconAt(x, y) {
-  if (x >= G) return null;
+  if (x >= G || y < LANES_TOP()) return null;
   const g = (TL.geom || []).find(g => y >= g.y - 1 && y < g.y + g.h + 2); if (!g) return null;
   const ic = laneIcons(g.ln).find(ic => x >= ic.x - 2 && x <= ic.x + 16);
   return ic ? { g: g.ln, what: ic.what } : null;
@@ -1615,8 +1718,10 @@ cv.addEventListener("pointerdown", e => {
   }
   if (h.zone === "chg") { const i = Chg.at(x); if (i != null) Chg.go(i); return; }
   if (TL.tool === "razor" && y >= RULER) {
-    if (h.zone === "clip" && h.c.type === "music") { TL.sel = { kind: "clip", key: h.c.key }; musicSplit(h.c.sfx, snapE(T(x), h.c.key).E); return; }   // the blade on music cuts the music
-    tlSplitAt(snapE(T(x)).E); return;
+    const E = h.zone === "clip" && h.c.type === "music" ? snapE(T(x), h.c.key).E : snapE(T(x)).E;
+    TL.cutFlash = [{ E, t0: performance.now() }]; bladeShut(1);   // snip
+    if (h.zone === "clip" && h.c.type === "music") { TL.sel = { kind: "clip", key: h.c.key }; musicSplit(h.c.sfx, E); return; }   // the blade on music cuts the music
+    tlSplitAt(E); return;
   }
   if (TL.tool === "roll" && y >= LANES_TOP()) {
     const k = cutNear(x);
@@ -1642,7 +1747,7 @@ cv.addEventListener("pointerdown", e => {
     TL.sel = { kind: "seg", i: h.i };
     const s = segs()[h.i];
     TL.drag = { kind: h.edge === "body" ? "segmove" : "segtrim", edge: h.edge, i: h.i, x0: x, E0: T(x), orig: clone(s), moved: false, wasPlaying: S.playing, keep: holdPlaces() };
-    if (h.edge === "body") cv.style.cursor = "grab";
+    if (h.edge === "body") cv.style.cursor = "grabbing";   // held: the hand closes round it
     pause(); draw(); return;
   }
   if (h.zone === "clip") {
@@ -1651,27 +1756,32 @@ cv.addEventListener("pointerdown", e => {
     TL.drag = editable(h.c) ? { kind: h.edge === "body" ? "clipmove" : "cliptrim", edge: h.edge, key: h.c.key, type: h.c.type, x0: x, y0: y, E0: T(x), orig: { start: ee.start, end: ee.end }, lane0: h.g.ln.row, lane: ee.lane, laneStored: ee.lane, moved: false, wasPlaying: S.playing,
                               sfx0: h.c.sfx ? { P: toE(h.c.sfx.start), dur: h.c.sfx.dur, off: h.c.sfx.off || 0, len: h.c.sfx.len || h.c.sfx.dur } : null }
                             : { kind: "click", x0: x, E0: T(x) };
-    if (TL.drag.kind === "clipmove") cv.style.cursor = "grab";
+    if (TL.drag.kind === "clipmove") cv.style.cursor = "grabbing";
     pause(); draw(); return;
   }
   TL.sel = null;
   TL.drag = { kind: "scrub", wasPlaying: S.playing }; pause(); S.follow = false; seekE(T(x));
 });
 // the cursor over the timeline: a pointer over any clip, its edges resize, and the blade / slip / roll tools show their own
-// (holding the button on a clip shows grab, dragging it grabbing: see pointerdown and the drag below)
+// (an open hand over a clip you can move; press and hold and it closes: see pointerdown and the drag below)
 function tlCursor(x, y, h, hc) {
   h = h || hitAt(x, y);
   if (hc === undefined) hc = TL.tool === "roll" ? cutNear(x) : null;
-  return x < G ? "default" : TL.tool === "razor" && y >= RULER ? BLADE_CURSOR
+  return x < G ? "default" : TL.tool === "razor" && y >= RULER ? "none"   // the blade draws its own scissors on the cut line
     : h.zone === "chg" ? (Chg.at(x) != null ? "pointer" : "default")
     : TL.tool === "roll" && y >= LANES_TOP() ? (hc != null ? "col-resize" : "not-allowed")
     : TL.tool === "slip" && (h.zone === "seg" || (h.zone === "clip" && h.c.sfx)) ? "ew-resize"
     : h.zone === "ruler" ? "col-resize" : h.zone === "notes" ? "pointer"
-    : (h.zone === "seg" || h.zone === "clip") ? (h.edge === "L" || h.edge === "R" ? "ew-resize" : "pointer") : "default";
+    : (h.zone === "seg" || h.zone === "clip") ? (h.edge === "L" || h.edge === "R" ? "ew-resize" : TL.drag ? "grabbing" : "grab") : "default";
 }
 cv.addEventListener("pointermove", e => {
   const x = e.offsetX, y = e.offsetY, d = TL.drag;
-  TL.hoverX = x;
+  TL.hoverX = x; TL.hoverY = y;
+  if (d && TL.maxScroll > 0) {   // dragging near the top or bottom edge brings more tracks into view
+    const dn = y - (cv.clientHeight - 22), up = LANES_TOP() + 14 - y;
+    const by = dn > 0 ? Math.min(14, dn) : up > 0 && y > LANES_TOP() - 6 ? -Math.min(14, up) : 0;
+    if (by) { const was = TL.scrollY; TL.scrollY = Math.max(0, Math.min(TL.maxScroll, TL.scrollY + by)); if (TL.scrollY !== was) draw(); }
+  }
   if (!d) {
     const h = hitAt(x, y), hv = $("#hover"), ic = iconAt(x, y);
     const hk = ic ? laneKey(ic.g) + ic.what : "", pk = TL.hoverIcon ? laneKey(TL.hoverIcon.g) + TL.hoverIcon.what : "";
@@ -1833,12 +1943,18 @@ function endDrag(e) {
   d.snapE = null; tlCommit();
 }
 cv.addEventListener("pointerup", endDrag);
+addEventListener("pointerup", () => { if (TL.blade.to) bladeShut(0); });   // let go: the blades spring open
 cv.addEventListener("pointercancel", endDrag);
 cv.addEventListener("pointerup", swRelease);
 cv.addEventListener("pointercancel", swRelease);
 cv.addEventListener("wheel", e => {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey) zoomBy(Math.exp(e.deltaY * 0.01), e.offsetX);
+  else if (TL.maxScroll > 0 && !e.shiftKey && e.offsetY >= LANES_TOP() && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {   // more tracks than fit: up and down scrolls them
+    TL.scrollY = Math.max(0, Math.min(TL.maxScroll, TL.scrollY + e.deltaY));
+    TL.scrollHot = true; clearTimeout(TL.scrollHotT); TL.scrollHotT = setTimeout(() => { TL.scrollHot = false; draw(); }, 700);
+    draw();
+  }
   else {
     const D = progDur() || 10, dd = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / (cv.clientWidth - G) * S.view.len;
     S.view.start = Math.max(0, Math.min(D - S.view.len, S.view.start + dd)); S.follow = false; draw();
@@ -1911,7 +2027,7 @@ $("#tlSnap").onclick = () => tlSetToggle("snap");
 $("#loop").addEventListener("click", () => setTimeout(tlSetPaint, 0));
 tlSetPaint();
 /* speed of the selected piece, volume of the selected sound */
-const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
+const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 const DDSP = Dropdown($("#ddClipSpeed"), { prefix: "Speed", onChange: v => tlSetSpeed(v) });
 DDSP.setItems(SPEEDS.map(v => ({ value: v, label: v + "×", short: v + "×", hint: { 0.25: "super slow-mo", 0.5: "slow-mo", 1: "normal", 2: "fast", 4: "very fast" }[v] || "" })), 1);
 const DDVOL = Dropdown($("#ddVol"), { prefix: "Volume", onChange: v => tlSetVol(v) });

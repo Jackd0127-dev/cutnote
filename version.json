@@ -1,11 +1,11 @@
 {
-  "version": "2.2.0",
+  "version": "2.3.0",
   "date": "13 Dec 2026",
   "notes": [
-    "See every AI edit: when your assistant makes a new version, each change it made is marked on its own AI edits row in the timeline.",
-    "A shape and colour for each kind: cuts, added clips, text, sound, timing and look each have their own mark, so you can tell them apart at a glance.",
-    "Step through the changes: the edits bar at the top of the player lists them in order. Click one, or press , and . to jump the video and timeline straight there.",
-    "Filter and tuck away: switch whole kinds of edit off, or press E to tuck the bar into a small pill. It fades while the video plays and lights up each edit as you pass it.",
-    "Softer snapping: with Snap on, the blade eases onto the playhead when you cut close to it, and the line shows exactly where the cut will land."
+    "Clip panel: select any clip and its settings slide open in the sidebar, showing only what that kind of clip can change.",
+    "Blur private info: drag the Blur tool over a face, a name or an email to blur it out, live in the player and in Export cut.",
+    "Latest AI edits: the timeline marks only the newest round of changes; the edits bar still lists every round.",
+    "Zoom into the video: pinch over the player to zoom around your cursor and scroll to look around. Press 0 to fit.",
+    "Sharper tools: an Arrow tool, square or round boxes, a blade that snips, 2.5× and 3× speeds, and tracks that scroll."
   ]
 }

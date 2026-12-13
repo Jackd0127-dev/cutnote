@@ -137,8 +137,12 @@
   .lp-cur b { font-size: 12.5px; } .lp-cur small { display: block; color: var(--dim); font-size: 11.5px; }
   .lp-cur button { margin-left: auto; }
 
-  #libGhost { position: fixed; left: -1000px; top: -1000px; padding: 7px 12px; border-radius: 10px; background: #c6f432; color: #141a00; font: 700 12px -apple-system, system-ui, sans-serif; white-space: nowrap; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
-  #libGhost.cap { background: #f3a6e6; color: #3a0632; }
+  /* the drag picture: the browser snapshots the wrapper's box, so the pill's soft shadow needs room inside it
+     (a shadow on the pill itself gets cut off square at the corners) */
+  #libGhost { position: fixed; left: -1000px; top: -1000px; padding: 14px 18px 22px; background: transparent; }
+  #libGhost > b { display: block; padding: 7px 13px; border-radius: 999px; background: #c6f432; color: #141a00; font: 700 12px -apple-system, system-ui, sans-serif; white-space: nowrap;
+    box-shadow: 0 6px 14px -4px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.18); }
+  #libGhost.cap > b { background: #f3a6e6; color: #3a0632; }
   /* drop target over the video while dragging */
   #libDrop { position: absolute; inset: 0; z-index: 30; display: none; align-items: flex-end; justify-content: center; padding: 0 12px 18px;
     border-radius: inherit; background: rgba(57,255,136,.08); box-shadow: inset 0 0 0 2px ${NEON}; }
@@ -836,8 +840,9 @@
     let ghost = $("#libGhost");
     if (!ghost) { ghost = document.createElement("div"); ghost.id = "libGhost"; document.body.appendChild(ghost); }
     ghost.className = isCap(def) ? "cap" : "";
-    ghost.textContent = (isCap(def) ? "▤ " + short(def.name) + " captions" : "▦ " + (def ? def.name : c.dataset.id));
-    try { e.dataTransfer.setDragImage(ghost, 16, 16); } catch (err) {}
+    const pill = document.createElement("b"); pill.textContent = (isCap(def) ? "▤ " + short(def.name) + " captions" : "▦ " + (def ? def.name : c.dataset.id));
+    ghost.replaceChildren(pill);
+    try { e.dataTransfer.setDragImage(ghost, 34, 30); } catch (err) {}
     D.dragging = true; frameBits();
     $("#libDrop span").textContent = isCap(def) ? "Drop to use these captions for the whole video" : "Drop to add it here, at the playhead";
     setTimeout(() => { document.body.classList.add("lib-drag"); document.body.classList.toggle("lib-cap", isCap(def)); }, 0);

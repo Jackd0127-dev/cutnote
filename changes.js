@@ -6,6 +6,8 @@
 
    The version id is the same `comp` the notes use (its path in the opened folder); its label (V3) works too.
    t / end are seconds on that version's own clock. kind is one of KINDS below (anything else shows as "Other").
+   The server numbers each batch as a "round" (see stamp_rounds in review.py). The timeline row marks only the latest
+   round, so after notes and another pass you see just what changed this time; the edits bar lists every round.
    Cutnote marks each one on its own timeline row, in a colour and shape per kind, and the edits bar at the top of the
    player lists them: scroll it, click one (or press , and .) and the video and timeline jump straight to that change. */
 (() => {
@@ -31,10 +33,13 @@
     if (Array.isArray(ch)) arr = ch.filter(x => x && (x.comp === c.id || x.comp === c.label));
     else arr = ch[c.id] || (c.label && ch[c.label]) || null;
     if (!Array.isArray(arr)) return [];
-    return arr.filter(x => x && isFinite(+x.t)).map((x, i) => ({ ...x, t: +x.t, end: x.end != null && +x.end > +x.t ? +x.end : null, k: kindOf(x.kind), i0: i }))
-      .sort((a, b) => a.t - b.t || a.i0 - b.i0);
+    const A = arr.filter(x => x && isFinite(+x.t)).map((x, i) => ({ ...x, t: +x.t, end: x.end != null && +x.end > +x.t ? +x.end : null, k: kindOf(x.kind), i0: i, r: +x.round > 0 ? +x.round : 0 }));
+    const top = A.reduce((m, x) => Math.max(m, x.r), 0);
+    A.forEach(x => { x.old = x.r < top; });   // an earlier round: listed in the bar, not marked on the timeline
+    return A.sort((a, b) => a.r - b.r || a.t - b.t || a.i0 - b.i0);
   }
   const list = () => all().filter(x => !C.off.has(x.k));
+  const rounds = () => new Set(all().map(x => x.r)).size;
   const has = () => all().length > 0;
   const colour = k => css("--chg-" + k) || TC.dim;
 
@@ -60,6 +65,7 @@
       ctx.fillStyle = col; ctx.fillRect(a - .5, y0, 1.5, h - y0); if (b - a > 2) ctx.fillRect(b - 1, y0, 1.5, h - y0);
     }
     L.forEach((c, i) => {
+      if (c.old) return;
       const col = colour(c.k), x = X(toE(c.t));
       if (c.end != null) { const xe = X(toE(c.end)); if (xe - x > 3) { ctx.fillStyle = col + "55"; rr(x, cy - 2, xe - x, 4, 2); ctx.fill(); } }
       ctx.fillStyle = col; ctx.strokeStyle = col; shape(ctx, c.k, x, cy, 4.5);
@@ -67,11 +73,11 @@
     });
   }
   function at(x) {   // which marker is under this x (the nearest within 7 px)
-    let best = null, bd = 8; list().forEach((c, i) => { const d = Math.abs(X(toE(c.t)) - x); if (d < bd) { bd = d; best = i; } }); return best;
+    let best = null, bd = 8; list().forEach((c, i) => { if (c.old) return; const d = Math.abs(X(toE(c.t)) - x); if (d < bd) { bd = d; best = i; } }); return best;
   }
   const span = c => fmt(c.t) + (c.end != null ? "–" + fmt(c.end) : "");
   const hoverLabel = i => { const c = list()[i]; return c ? KINDS[c.k].label + " · " + span(c) + "  ·  " + (c.what || "") : ""; };
-  const headLabel = () => "AI edits · " + all().length;
+  const headLabel = () => "AI edits · " + all().filter(c => !c.old).length;
 
   /* ----- jump to one ----- */
   function go(i, opts = {}) {
@@ -88,12 +94,13 @@
     draw(); render(true);
   }
   function step(d) {
-    const L = list(); if (!L.length) { toast("No AI edits logged on this version"); return; }
+    const all_ = list(), L = all_.filter(c => !c.old); if (!L.length) { toast("No AI edits logged on this version"); return; }
+    const base = all_.indexOf(L[0]), cur = C.cur - base;   // the latest round sits at the end of the list
     const E = toE(S.t);   // from where the playhead is, not from the last one picked
     let i = d > 0 ? L.findIndex(c => toE(c.t) > E + 0.02) : L.map(c => toE(c.t) < E - 0.02).lastIndexOf(true);
-    if (i < 0) i = C.cur >= 0 && Math.abs(toE(L[C.cur].t) - E) < 0.03 ? C.cur + d : (d > 0 ? L.length - 1 : 0);
+    if (i < 0) i = cur >= 0 && cur < L.length && Math.abs(toE(L[cur].t) - E) < 0.03 ? cur + d : (d > 0 ? L.length - 1 : 0);
     if (i < 0 || i >= L.length) { toast(d > 0 ? "That was the last edit" : "That was the first edit", { id: "chgEnd", ms: 1800 }); return; }
-    go(i);
+    go(base + i);
   }
 
   /* ----- the edits bar at the top of the player ----- */
@@ -138,8 +145,10 @@
     const counts = {}; A.forEach(c => counts[c.k] = (counts[c.k] || 0) + 1);
     $("#cbKinds").innerHTML = Object.keys(KINDS).filter(k => counts[k]).map(k =>
       `<button type="button" class="cb-k${C.off.has(k) ? "" : " on"}" data-k="${k}" aria-pressed="${!C.off.has(k)}" data-tip="${esc(KINDS[k].label)}: ${esc(KINDS[k].hint)}. Click to ${C.off.has(k) ? "show" : "hide"} them" data-tip-always>${svgShape(k)}<span>${esc(KINDS[k].label)}</span><span class="cb-c mono">${counts[k]}</span></button>`).join("");
+    const many = rounds() > 1;
     $("#cbStrip").innerHTML = L.length ? L.map((c, i) =>
-      `<button type="button" class="cb-chip${i === C.cur ? " on" : ""}" role="option" aria-selected="${i === C.cur}" data-i="${i}">${svgShape(c.k)}<span class="cb-t mono">${fmt(c.t)}</span><span class="cb-w">${esc(c.what || KINDS[c.k].label)}</span></button>`).join("")
+      (many && (i === 0 || L[i - 1].r !== c.r) ? `<span class="cb-rd${c.old ? "" : " now"}" data-tip="${c.old ? "An earlier round of edits. Only the latest round is marked on the timeline" : "The latest round: these are marked on the timeline"}" data-tip-always>${c.old ? "Round " + (c.r || 1) : "Latest"}</span>` : "") +
+      `<button type="button" class="cb-chip${i === C.cur ? " on" : ""}${c.old ? " old" : ""}" role="option" aria-selected="${i === C.cur}" data-i="${i}">${svgShape(c.k)}<span class="cb-t mono">${fmt(c.t)}</span><span class="cb-w">${esc(c.what || KINDS[c.k].label)}</span></button>`).join("")
       : `<span class="cb-empty">Every kind is switched off. Turn one on above.</span>`;
     const c = L[C.cur], det = $("#cbDet");
     if (c) {
@@ -148,7 +157,8 @@
       det.hidden = false;
     } else det.hidden = true;
     $("#cbPrev").disabled = !L.length; $("#cbNext").disabled = !L.length;
-    if (scroll && c) { const el = $("#cbStrip").children[C.cur]; el && el.scrollIntoView({ block: "nearest", inline: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }
+    if (!scroll && C.cur < 0 && many) { const st = $("#cbStrip"), first = st.querySelector(".cb-rd.now"); if (first) st.scrollLeft = first.offsetLeft - 8; }   // open on the latest round
+    if (scroll && c) { const el = $("#cbStrip").querySelector(`[data-i="${C.cur}"]`); el && el.scrollIntoView({ block: "nearest", inline: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }
     layout();
   }
   bar.addEventListener("click", e => {
@@ -174,13 +184,13 @@
     if (!S.playing) return;
     const E = toE(S.t); if (E === lastE) return; lastE = E;
     const L = list(); let i = -1;
-    L.forEach((c, j) => { const a = toE(c.t), b = c.end != null ? toE(c.end) : a + 0.6; if (E >= a - 0.05 && E <= b) i = j; });
+    L.forEach((c, j) => { if (c.old) return; const a = toE(c.t), b = c.end != null ? toE(c.end) : a + 0.6; if (E >= a - 0.05 && E <= b) i = j; });
     if (i >= 0 && i !== C.cur) { C.cur = i; render(true); draw(); }
   }, 180);
 
   /* ----- called when notes (and so changes) reload, or the version changes ----- */
   function sync() {
-    const A = all(), key = S.comp ? S.comp.id : "", sig = key + "|" + A.map(c => c.t + c.k + (c.what || "")).join("|");
+    const A = all(), key = S.comp ? S.comp.id : "", sig = key + "|" + A.map(c => c.r + ":" + c.t + c.k + (c.what || "")).join("|");
     if (sig === C.sig) return; const prevKey = C.sig.split("|")[0]; C.sig = sig;
     if (prevKey !== key) C.cur = -1;
     // new edits arrived on the version you're watching: say so once and open the bar
