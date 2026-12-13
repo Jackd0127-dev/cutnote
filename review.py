@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = next((d for d in (os.environ.get("CUTNOTE_LIBRARY"), os.path.join(HERE, "library"),
                         os.path.normpath(os.path.join(HERE, "..", "..", "library"))) if d and os.path.isdir(d)),
            os.path.join(HERE, "library"))
-VERSION = "2.5.0"
+VERSION = "2.6.0"
 # updates: the published version.json on the main branch says what the newest version is and what changed
 REPO = "Jackd0127-dev/cutnote"
 UPDATE_URL = os.environ.get("CUTNOTE_UPDATE_URL", f"https://raw.githubusercontent.com/{REPO}/main/version.json")
@@ -274,6 +274,16 @@ class State:
                     eds.pop(comp, None)
                 if not eds:
                     data.pop("edits", None)
+            elif kind == "outspeed":   # the speed the whole video plays at in Export cut and the final render
+                comp = body.get("comp", "")
+                osp = data.setdefault("outSpeed", {})
+                v = out_speed(body.get("speed"))
+                if comp and v != 1:
+                    osp[comp] = v
+                else:
+                    osp.pop(comp, None)
+                if not osp:
+                    data.pop("outSpeed", None)
             elif kind in ("approve", "unapprove"):
                 comp = body.get("comp", "")
                 appr = data.setdefault("approved", {})
@@ -281,6 +291,9 @@ class State:
                 if kind == "approve" and f and os.path.isfile(f):
                     appr[comp] = {"sha1": sha1(f), "at": datetime.now().isoformat(timespec="seconds"),
                                   "label": body.get("label", comp)}
+                    sp_ = (data.get("outSpeed") or {}).get(comp)
+                    if sp_:
+                        appr[comp]["speed"] = sp_
                 else:
                     appr.pop(comp, None)
             stamp_rounds(data)
@@ -483,16 +496,20 @@ class State:
                 return 200, self.export_status(comp)
             try:
                 with open(self.notes_json) as fh:
-                    e = (json.load(fh).get("edits") or {}).get(comp)
+                    nd_ = json.load(fh)
+                e = (nd_.get("edits") or {}).get(comp)
+                osp = out_speed((nd_.get("outSpeed") or {}).get(comp))
             except (OSError, ValueError):
-                e = None
+                e, osp = None, 1
             if not isinstance(e, dict):
-                return 400, {"error": "no edits stored for this video"}
+                if osp == 1:
+                    return 400, {"error": "no edits stored for this video"}
+                e = {}   # nothing cut: the whole video, at the chosen speed
             EXPORTS[comp] = job = {"state": "running", "progress": 0}
-        threading.Thread(target=self._export, args=(job, f, e), daemon=True).start()
+        threading.Thread(target=self._export, args=(job, f, e, osp), daemon=True).start()
         return 200, self.export_status(comp)
 
-    def _export(self, job, f, e):
+    def _export(self, job, f, e, osp=1):
         out = None
         try:
             def probe(*args):
@@ -707,9 +724,16 @@ class State:
                     parts.append(f"[vb{k}]split[vm{k}][bs{k}]")
                     parts.append(chn + f"[bl{k}]")
                     parts.append(f"[vm{k}][bl{k}]overlay=x={bx}:y={by}:enable='between(t,{t0:.3f},{t1:.3f})'" + ("[vo]" if k == len(blurs) - 1 else f"[vb{k + 1}]"))
+            if osp != 1:   # the whole video at the chosen speed: picture retimed (frames dropped or held at the source rate), sound pitch-kept
+                parts[-1] = parts[-1][:-len("[vo]")] + "[vsp]"
+                parts.append(f"[vsp]setpts=PTS/{osp:.6f},fps={fps_:.3f}[vo]")
+                if has_out_audio:
+                    parts.append(f"[ao]{atempo_chain(osp)}[aosp]")
+                total /= osp
             stem, n = os.path.splitext(f)[0], 1
             while out is None:   # reserve a fresh name; never overwrite
-                cand = f"{stem} (edited{'' if n == 1 else ' ' + str(n)}).mp4"
+                tag = "edited" if osp == 1 else f"{osp:g}x"
+                cand = f"{stem} ({tag}{'' if n == 1 else ' ' + str(n)}).mp4"
                 try:
                     os.close(os.open(cand, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
                     out = cand
@@ -719,7 +743,7 @@ class State:
             for f_ in sorted(inputs, key=inputs.get):
                 cmd += ["-i", src_of[f_]]
             cmd += ["-filter_complex", ";".join(parts), "-map", "[vo]"]
-            cmd += ["-map", "[ao]"] if has_out_audio else ["-an"]
+            cmd += ["-map", "[aosp]" if osp != 1 else "[ao]"] if has_out_audio else ["-an"]
             cmd += ["-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p"]
             cmd += ["-c:a", "aac", "-b:a", "192k"] if has_out_audio else []
             cmd += ["-movflags", "+faststart", "-progress", "pipe:1", out]
@@ -997,6 +1021,17 @@ def seg_speed(s_):
     return min(16.0, max(0.1, v))
 
 
+def out_speed(v):
+    """The chosen output speed, 0.1x to 100x in 0.1 steps (1 when unset or not a number)."""
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return 1
+    if not v == v:
+        return 1
+    return round(min(100.0, max(0.1, v)) * 10) / 10
+
+
 def atempo_chain(sp):
     """atempo takes 0.5–2 per stage: chain stages for anything outside that."""
     parts, r = [], sp
@@ -1061,13 +1096,25 @@ def gate(edit_dir, trial):
     a = (data.get("approved") or {}).get(html_rel)
     open_n = sum(1 for n in data.get("notes", []) if n.get("comp") == html_rel and n.get("status") != "done")
     if a and os.path.isfile(f) and a.get("sha1") == sha1(f):
-        print(f"V{trial}: approved in live review {a.get('at', '')}" + (f" ({open_n} notes still open)" if open_n else ""))
+        print(f"V{trial}: approved in live review {a.get('at', '')}" + (f" ({open_n} notes still open)" if open_n else "")
+              + (f", renders at {a['speed']:g}x" if a.get("speed") else ""))
         return 0
     why = "changed since it was approved" if a else "not approved yet"
     print(f"V{trial}: {why} in live review ({open_n} open notes). Review it first:\n"
           f"  python3 \"{os.path.abspath(__file__)}\" \"{video}\"\n"
           f"  then press Approve in the player (REVIEWED=1 skips this only when the reviewer says so).")
     return 1
+
+
+def speed_of(edit_dir, trial):
+    """Used by render-trials.sh: the speed the reviewer chose for this version (1 = as built)."""
+    edit_dir = os.path.abspath(edit_dir)
+    html_rel = os.path.join("Project", os.path.basename(edit_dir) + " - Versions", "out", f"trial-{trial}.html")
+    try:
+        data = json.load(open(os.path.join(edit_dir, "edit", "review-notes.json")))
+    except (OSError, ValueError):
+        data = {}
+    return out_speed((data.get("outSpeed") or {}).get(html_rel))
 
 
 def fmt(t):
@@ -1152,7 +1199,14 @@ def render_md(data, st):
     appr = data.get("approved") or {}
     if appr:
         lines += ["## Approved for render", ""]
-        lines += [f"- {a.get('label', rel)}: {a.get('at', '')}" for rel, a in sorted(appr.items())]
+        lines += [f"- {a.get('label', rel)}: {a.get('at', '')}" + (f" (render at {a['speed']:g}x speed)" if a.get("speed") else "") for rel, a in sorted(appr.items())]
+        lines.append("")
+    osp = data.get("outSpeed") or {}
+    if osp:
+        lines += ["## Output speed", "",
+                  "The reviewer chose a speed for the whole video. Export cut applies it; render-trials.sh retimes the render with it",
+                  "(picture and pitch-kept sound) before mastering. Don't build the speed into the composition.", ""]
+        lines += [f"- {rel}: {v:g}x" for rel, v in sorted(osp.items())]
         lines.append("")
     return "\n".join(lines)
 
@@ -2256,6 +2310,9 @@ def doctor():
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == "--gate":
         sys.exit(gate(sys.argv[2], sys.argv[3]))
+    if len(sys.argv) == 4 and sys.argv[1] == "--speed":
+        print(f"{speed_of(sys.argv[2], sys.argv[3]):g}")
+        sys.exit(0)
     if len(sys.argv) == 2 and sys.argv[1] == "--doctor":
         sys.exit(doctor())
     if len(sys.argv) >= 3 and sys.argv[1] == "--add":   # remember a project in the Cutnote Hub (for scripts and AI agents)

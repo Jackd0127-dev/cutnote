@@ -533,7 +533,9 @@ function tlStatus() {
   el.setAttribute("role", n ? "button" : ""); el.tabIndex = n ? 0 : -1;
   el.classList.toggle("on", !!n);
   $("#tlReset").style.display = n ? "" : "none";
-  $("#tlExport").style.display = n && vid ? "inline-flex" : "none";
+  const osp = typeof outSpeed === "function" ? outSpeed() : 0;
+  $("#tlExport").style.display = (n || osp) && vid ? "inline-flex" : "none";
+  $("#tlExport").dataset.tip = "Export cut (⌘E): save this " + (n ? "cut" : "video") + (osp ? ` at ${spText(osp)}` : "") + " as a new video file next to the original";
   $("#tlUndo").disabled = !TL.hist.length && !UNDO.some(u => u && u.undo);
   $("#tlRedo").disabled = !REDO.some(r => (r === "tl" && TL.fut.length) || (r && r.redo));
 }
@@ -905,7 +907,7 @@ function applyLanes(fr, byKey, rowOf) {
 /* ---------- playback through the edited sequence ---------- */
 // the player runs at the playback speed times the speed of the footage piece under the playhead
 function rateTick() {
-  if (!S.player) return;
+  if (!S.player || S.drive) return;   // over 16× the playhead is moved by hand (review.html driveStep)
   const sp = seqEdited() ? spOf(segs()[TL.playSeg != null && segs()[TL.playSeg] ? TL.playSeg : segAtE(toE(S.t))]) : 1;
   const want = Math.max(0.0625, Math.min(16, S.rate * sp));
   if (S.player._r !== want) { S.player._r = want; S.player.setRate(want); }
@@ -913,7 +915,7 @@ function rateTick() {
 }
 function seqTick() {
   rateTick(); sfxTick(); mainFx(); if (window.ClipFxTick) ClipFxTick();
-  if (!S.playing || !seqEdited() || TL.drag) return;
+  if (!S.playing || S.drive || !seqEdited() || TL.drag) return;
   const ss = segs(), t = S.t, eps = 0.5 / FPS, now = performance.now();
   if (TL.jumpUntil && now < TL.jumpUntil) return;   // a jump just happened: let the player land first
   let i = TL.playSeg;
@@ -934,7 +936,7 @@ function seqTick() {
 let mwLast = 0;
 function mediaWatch() {
   const now = performance.now(); if (now - mwLast < 250) return; mwLast = now;
-  if (!S.playing || TL.drag) return;
+  if (!S.playing || S.drive || TL.drag) return;
   const fr = compFrame(); if (!fr) return;
   for (const m of fr.d.querySelectorAll("[data-hfr-lm]")) if (!m.muted) m.muted = true;   // the player can unmute on play
   { const el = mainEl(); if (el) el._mfx = null; } mainFx();
@@ -1092,7 +1094,7 @@ function liveT() {
   return S.t + Math.min(1.5, (now - LT.at) / 1000) * (S.rate || 1);
 }
 function sfxTick() {
-  const keep = new Set(), E = toE(liveT()), run = S.playing && !(TL.drag && TL.drag.kind !== "click");
+  const keep = new Set(), E = toE(liveT()), run = S.playing && !S.drive && !(TL.drag && TL.drag.kind !== "click");
   for (const it of sfxItems()) {
     if (it.kind === "blur") continue;   // a blur is a picture edit: nothing to play
     keep.add(it.u);
@@ -2005,14 +2007,16 @@ $("#tlUndo").onclick = () => undoAny(true); $("#tlRedo").onclick = () => redoAny
 $("#tlReset").onclick = tlReset;
 $("#tlExport").onclick = async () => {
   const b = $("#tlExport");
-  if (!S.comp || S.comp.kind !== "video" || !edActive() || b.disabled) return;
+  const osp = outSpeed();
+  if (!S.comp || S.comp.kind !== "video" || !(edActive() || osp) || b.disabled) return;
   const comp = S.comp.id; b.disabled = true;
   try {
     clearTimeout(TL.saveT); TL.gen = (TL.gen || 0) + 1;   // save the latest cut first, after any save already on its way
     try { await TL.inflight; } catch {}
-    await api("/api/notes", { op: "edits", comp, label: S.comp.label, kind: "video", summary: edSummary(),
+    if (edActive()) await api("/api/notes", { op: "edits", comp, label: S.comp.label, kind: "video", summary: edSummary(),
       edits: { segments: seqEdited() ? clone(segs()) : null, clips: {}, format: fmtOf() ? clone(fmtOf()) : null, sfx: clone(sfxItems()), lanes: clone((S.ed && S.ed.lanes) || {}) } });
     TL.pending = false;
+    clearTimeout(outSpT); await api("/api/notes", { op: "outspeed", comp, speed: osp || 1 });   // the speed as picked, not a save still waiting
     let st = await api("/api/export", { comp });
     if (st.error) { toast(st.error); return; }
     while (st.state === "running") {
@@ -2020,7 +2024,7 @@ $("#tlExport").onclick = async () => {
       await new Promise(r => setTimeout(r, 600));
       st = await api("/api/export?comp=" + encodeURIComponent(comp));
     }
-    if (st.state === "done") { toast("Exported: " + st.out.split("/").pop()); S.info = await api("/api/info"); fillComps(); DD.comp.set(S.comp.id); }
+    if (st.state === "done") { toast("Exported" + (osp ? ` at ${spText(osp)}` : "") + ": " + st.out.split("/").pop()); S.info = await api("/api/info"); fillComps(); DD.comp.set(S.comp.id); }
     else toast("Export failed" + (st.error ? ": " + st.error : ""));
   } catch { toast("Lost touch with the server during export"); }
   finally { b.disabled = false; b.innerHTML = '<svg><use href="#i-export"/></svg>Export cut'; }
