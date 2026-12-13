@@ -1,9 +1,7 @@
 {
-  "version": "2.3.1",
+  "version": "2.3.2",
   "date": "13 Dec 2026",
   "notes": [
-    "Blur as you drag: the Blur tool blurs the area live while you drag it out, so you see exactly what it hides.",
-    "Calmer cursor: the timeline keeps a normal pointer, and the hand only closes while you're holding a clip.",
-    "Tidier drawing tools: even spacing, smaller colour dots and a ring round the chosen one."
+    "Tighter time readout: the current time sits right beside the total, with no empty gap, however long the video."
   ]
 }
