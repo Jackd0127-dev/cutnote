@@ -1,3 +1,38 @@
+/* Cutnote's type icons: one glyph per kind of piece (footage, b-roll, overlay, caption, sound, blur, music…) drawn on a
+   tile tinted with that track's colour. The clip panel and the edits panel both use them. */
+window.CnIcons = (() => {
+  const paths = {
+    seg: '<rect x="3" y="5" width="18" height="14" rx="3.2"/><path d="M10.3 9.3v5.4l4.5-2.7z" fill="currentColor" stroke-width="1.4"/><path d="M6.6 8.2v0M6.6 12v0M6.6 15.8v0M17.4 8.2v0M17.4 12v0M17.4 15.8v0" stroke-width="2.3"/>',
+    broll: '<rect x="2.8" y="7" width="13.2" height="10.6" rx="2.8"/><path d="M16 10.6l4.1-2.3c.4-.2.9.1.9.5v6.6c0 .5-.5.7-.9.5L16 13.6"/><path d="M6 4.4h7.2" opacity=".55"/>',
+    overlay: '<path d="M12 3.6l8.6 4.5L12 12.6 3.4 8.1z"/><path d="M3.4 12.2l8.6 4.5 8.6-4.5" opacity=".7"/><path d="M3.4 16.1l8.6 4.4 8.6-4.4" opacity=".4"/>',
+    caption: '<path d="M4 6.6A2.6 2.6 0 0 1 6.6 4h10.8A2.6 2.6 0 0 1 20 6.6v6.8a2.6 2.6 0 0 1-2.6 2.6H11.2l-4.4 3.7V16h-.2A2.6 2.6 0 0 1 4 13.4z"/><path d="M8 8.9h8M8 11.9h5"/>',
+    audio: '<path d="M4 10.2v3.6M8 7v10M12 4.2v15.6M16 8.2v7.6M20 10.8v2.4"/>',
+    blur: '<circle cx="12" cy="12" r="8.2" stroke-dasharray="2.1 2.5"/><circle cx="12" cy="12" r="3.4" fill="currentColor" opacity=".5" stroke="none"/>',
+    music: '<path d="M9 17.6V6.4l10-2.4v11.4"/><circle cx="6.6" cy="17.6" r="2.5"/><circle cx="16.6" cy="15.4" r="2.5"/>',
+    sfx: '<path d="M4 9.6h3.1l4.6-3.9v12.6l-4.6-3.9H4z"/><path d="M15.4 9.2a4 4 0 0 1 0 5.6M18.2 6.6a7.6 7.6 0 0 1 0 10.8"/>',
+    ext: '<path d="M3.5 12h2.2M7.6 8.4v7.2M11.4 5.6v12.8M15.2 9.2v5.6"/><path d="M18.2 9.5l2.6 2.5-2.6 2.5"/>',
+    cut: '<circle cx="6.4" cy="7" r="2.6"/><circle cx="6.4" cy="17" r="2.6"/><path d="M8.5 8.5L19.5 17M8.5 15.5L19.5 7"/>',
+    move: '<path d="M3.8 12h16.4M7.4 8.4L3.8 12l3.6 3.6M16.6 8.4l3.6 3.6-3.6 3.6"/>',
+    speed: '<path d="M4.4 16.4a8 8 0 1 1 15.2 0"/><path d="M12 13.4l4-4.4"/><circle cx="12" cy="13.6" r="1.4" fill="currentColor"/>',
+    frame: '<path d="M7 3.4v13.6h13.6M3.4 7H17v13.6"/>',
+    hide: '<path d="M3 12s3.3-6 9-6 9 6 9 6-3.3 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/><path d="M4 20L20 4"/>',
+    format: '<rect x="5.2" y="3.4" width="13.6" height="17.2" rx="2.6"/><path d="M8.6 9h6.8v6H8.6z" stroke-dasharray="2 1.6"/>',
+  };
+  const tint = { seg: "--accent", broll: "--video", overlay: "--other", caption: "--remember", audio: "--audio", blur: "--blur", music: "--music",
+    sfx: "--sfx", ext: "--audio", cut: "--chg-cut", move: "--chg-timing", speed: "--chg-timing", frame: "--chg-look", hide: "--chg-other", format: "--chg-look" };
+  const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[k] || paths.overlay}</svg>`;
+  const tile = (k, cls = "") => `<span class="cn-ic ${cls}" style="--c: var(${tint[k] || "--accent"})">${svg(k)}</span>`;
+  const st = document.createElement("style");
+  st.textContent = `
+  .cn-ic { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; position: relative;
+    color: color-mix(in srgb, var(--c) 82%, var(--ink)); background: linear-gradient(180deg, color-mix(in srgb, var(--c) 24%, transparent), color-mix(in srgb, var(--c) 11%, transparent));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 34%, transparent), inset 0 1px 0 color-mix(in srgb, #fff 14%, transparent), 0 4px 14px -6px color-mix(in srgb, var(--c) 70%, transparent); }
+  .cn-ic svg { width: 17px; height: 17px; }
+  .cn-ic.sm { width: 26px; height: 26px; border-radius: 8px; } .cn-ic.sm svg { width: 15px; height: 15px; }`;
+  document.head.appendChild(st);
+  return { paths, tint, svg, tile };
+})();
+
 "use strict";
 /* ---------- the Clip panel: select a clip on the timeline and it slides in from the right ----------
    It shows only what that kind of clip can change:
@@ -21,18 +56,13 @@
     audio:   { title: "Sound",    secs: ["sound", "fades", "mute", "acts"] },
     blur:    { title: "Blur",     secs: ["bshape", "bamt", "bwhen", "acts"] },
   };
-  const I = {
-    seg: '<path d="M3 6h18v12H3zM7 6v12M17 6v12"/>', broll: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/>',
-    overlay: '<rect x="3" y="4" width="18" height="16" rx="2"/><rect x="11" y="11" width="7" height="6" rx="1"/>', caption: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4M13 15h4M7 11h10"/>',
-    audio: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a3 3 0 010 6"/>',
-    blur: '<rect x="4" y="5" width="16" height="14" rx="2" stroke-dasharray="3 2.4"/><circle cx="9" cy="10" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/><circle cx="12" cy="14" r="1" fill="currentColor"/>',
-  };
+  const I = window.CnIcons.paths;
   const svg = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 
   /* ----- the panel ----- */
   const aside = $("#insp").parentElement;
   aside.insertAdjacentHTML("beforeend", `<section id="clipp" aria-label="Clip settings">
-    <header><span class="cp-ic" id="cpIc"></span><div class="nm"><h2 class="it" id="cpT">Clip</h2><small id="cpN"></small></div>
+    <header><span id="cpIc"></span><div class="nm"><h2 class="it" id="cpT">Clip</h2><small id="cpN"></small></div>
       <button class="ib aboutBtn" id="cpNote" type="button" data-tip="Write a note about this clip: it gets tagged in the note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Note</button>
       <button class="ib icon" id="cpX" type="button" data-tip="Close (Esc)" aria-label="Close">✕</button></header>
     <div class="body" id="cpB"></div></section>`);
@@ -40,8 +70,7 @@
   sst.textContent = [...document.styleSheets].flatMap(sh => { try { return [...sh.cssRules]; } catch { return []; } })
     .filter(r => r.selectorText && r.selectorText.includes("#insp")).map(r => r.cssText.replace(/#insp/g, "#clipp")).join("\n") + `
   #clipp { z-index: 6; }
-  #clipp header .cp-ic { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); }
-  #clipp header .cp-ic svg { width: 16px; height: 16px; }
+  #clipp header #cpIc { flex: none; display: flex; }
   #clipp .body > .grp { animation: cpIn .32s cubic-bezier(.22,1,.36,1) both; }
   ${Array.from({ length: 12 }, (_, i) => `#clipp .body > .grp:nth-child(${i + 1}) { animation-delay: ${0.03 + i * 0.025}s; }`).join(" ")}
   @keyframes cpIn { from { opacity: 0; transform: translateY(6px); } }
@@ -206,7 +235,7 @@
   };
   function build() {
     const cur = CP.cur, T = TYPES[cur.type];
-    $("#cpIc").innerHTML = svg(I[cur.type]);
+    $("#cpIc").outerHTML = `<span id="cpIc">${CnIcons.tile(cur.type)}</span>`;
     $("#cpT").textContent = T.title;
     B.innerHTML = T.secs.map(k => SEC[k]()).join("");
     const chips = $("#cpSp"); if (chips) CNSlider.attach(chips, "button[data-sp]");

@@ -786,9 +786,9 @@
   <section id="bottom">
     <div id="transport">
       <div class="tp-ctl">
-        <button class="ib icon" id="back" data-tip="Back 1 frame (←)" aria-label="Back 1 frame"><svg><use href="#i-prev"/></svg></button>
+        <button class="ib icon" id="back" data-tip="Back 0.01 s (←) · ⇧← 0.1 s" aria-label="Back 0.01 seconds"><svg><use href="#i-prev"/></svg></button>
         <button class="playbtn" id="play" type="button" data-tip="Play (Space)" aria-label="Play"><svg class="pi-play"><use href="#i-play"/></svg><svg class="pi-pause"><use href="#i-pause"/></svg></button>
-        <button class="ib icon" id="fwd" data-tip="Forward 1 frame (→)" aria-label="Forward 1 frame"><svg><use href="#i-next"/></svg></button>
+        <button class="ib icon" id="fwd" data-tip="Forward 0.01 s (→) · ⇧→ 0.1 s" aria-label="Forward 0.01 seconds"><svg><use href="#i-next"/></svg></button>
       </div>
       <div class="tcr" id="tcr" data-tip-always data-tip="Time / length · frame 0"><span class="now" id="tc" data-w>0:00.00</span><span class="sl">/</span><span class="tot" id="tcTot" data-w>0:00.00</span><span class="fr"><span class="lb">Frame</span><span id="tcF" data-w>0</span></span><span class="src" id="tcSrc" hidden><span class="lb">Source</span><span id="tcSrcT" data-w></span></span></div>
       <span id="tlEdits">No timeline edits</span>
@@ -1839,6 +1839,7 @@ function savedInk() {
   if (!S.comp) return [];
   return S.notes.filter(n => n.drawing && Array.isArray(n.drawing.shapes) && n.drawing.shapes.length && n.comp === S.comp.id
     && (n.status !== "done" || showDone())
+    && (TL.ink || S.sel === n.id || (INK.sel && INK.sel.owner === n.id))   // the Drawings setting off: only the picked note's
     && (S.t >= n.t - 0.04 && S.t <= (n.end != null ? n.end : n.t + 0.75) || (INK.sel && INK.sel.owner === n.id)));
 }
 function drawInk() {
@@ -1886,13 +1887,13 @@ function play() {
 }
 function pause() { if (S.player) S.player.pause(); S.playing = false; }
 function toggle() { S.playing ? pause() : play(); }
-function seek(t) {
+function seek(t, fine) {   // lands on a whole frame; the arrow keys pass fine, to move in 0.01 s steps
   if (typeof TL !== "undefined") TL.playSeg = null;
   t = Math.max(0, Math.min(S.dur || t, t));
-  t = Math.round(t * FPS) / FPS;
+  t = fine ? Math.round(t * 100) / 100 : Math.round(t * FPS) / FPS;
   S.t = t; if (S.player) S.player.seek(t); draw(); tc();
 }
-function step(d) { pause(); seekE(toE(S.t) + d); }
+function step(d) { pause(); seek(toS(Math.max(0, Math.min(progDur(), toE(S.t) + d))), true); }
 function setRate(r) { S.rate = r; if (S.player) { S.player._r = null; rateTick(); } DD.speed.set(r); }
 const RATES = [0.25, 0.5, 1, 1.5, 2, 2.5, 3];
 function showRange() {
@@ -1919,8 +1920,8 @@ function tc() {
   if (tc.p !== S.playing) { tc.p = S.playing; const p = $("#play"); p.classList.toggle("is-playing", S.playing); p.dataset.tip = S.playing ? "Pause (Space)" : "Play (Space)"; p.setAttribute("aria-label", S.playing ? "Pause" : "Play"); CNTip.refresh(); }
 }
 $("#play").onclick = toggle;
-$("#back").onclick = () => step(-1 / FPS);
-$("#fwd").onclick = () => step(1 / FPS);
+$("#back").onclick = e => step(e.shiftKey ? -0.1 : -0.01);
+$("#fwd").onclick = e => step(e.shiftKey ? 0.1 : 0.01);
 const DD = {
   comp: Dropdown($("#ddComp"), { onChange: (v, prev) => {
     if (INK.draft.length && !confirm("Discard your unsaved drawing?")) { DD.comp.set(prev); return; }
@@ -1994,8 +1995,8 @@ document.addEventListener("keydown", e => {
   else if (K === "q") tlTrimTo("start");
   else if (K === "w") tlTrimTo("end");
   // moving around
-  else if (k === "ArrowLeft") { e.preventDefault(); step(e.shiftKey ? -10 / FPS : -1 / FPS); }
-  else if (k === "ArrowRight") { e.preventDefault(); step(e.shiftKey ? 10 / FPS : 1 / FPS); }
+  else if (k === "ArrowLeft") { e.preventDefault(); step(e.shiftKey ? -0.1 : -0.01); }
+  else if (k === "ArrowRight") { e.preventDefault(); step(e.shiftKey ? 0.1 : 0.01); }
   else if (k === "ArrowUp") { e.preventDefault(); tlJumpEdit(-1); }
   else if (k === "ArrowDown") { e.preventDefault(); tlJumpEdit(1); }
   else if (K === "l") { if (!S.playing) { setRate(1); play(); } else setRate(RATES[Math.min(RATES.length - 1, RATES.indexOf(S.rate) + 1)]); }
@@ -2030,7 +2031,7 @@ document.addEventListener("keydown", e => {
    while the sheet is open the real keys don't edit anything: they press their caps and light up their row. */
 const HELP = [
   [["Playback", [["Play / pause", ["Space"]], ["Play; press again to go faster", ["L"]], ["Stop", ["K"]], ["Back 1 second", ["J"]],
-    ["1 frame back / forward", ["←", "→"]], ["10 frames back / forward", ["⇧←", "⇧→"]], ["Previous / next cut", ["↑", "↓"]], ["Start / end", ["Home", "End"]], ["Loop (I–O or the whole video)", ["⌘L"]]]],
+    ["0.01 s back / forward", ["←", "→"]], ["0.1 s back / forward", ["⇧←", "⇧→"]], ["Previous / next cut", ["↑", "↓"]], ["Start / end", ["Home", "End"]], ["Loop (I–O or the whole video)", ["⌘L"]]]],
    ["Timeline view", [["Zoom in / out", ["=", "−"]], ["Fit the whole video", ["\\", "⇧Z"]], ["Zoom with the mouse", ["⌘", "+ scroll"]], ["Mark in / out", ["I", "O"]], ["Clear in / out", ["X"]]]]],
   [["Editing", [["Blade tool: click to cut", ["B", "C"]], ["Select tool", ["V", "A"]], ["Slip tool", ["Y"]], ["Roll tool: move a cut", ["T"]], ["Split at the playhead", ["⌘B", "⌘K"]],
     ["Delete (closes the gap)", ["⌫"]], ["Trim start to the playhead", ["Q"]], ["Trim end to the playhead", ["W"]], ["Undo / redo", ["⌘Z", "⇧⌘Z"]], ["Copy / cut / paste", ["⌘C", "⌘X", "⌘V"]],
@@ -2311,8 +2312,9 @@ function fitRow(bar, before) {
 }
 {
   const ed = $("#tlEdits");
-  ed.addEventListener("click", () => { if (ed.classList.contains("on")) edGo(); });
-  ed.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && ed.classList.contains("on")) { e.preventDefault(); edGo(); } });
+  const edOpen = () => { if (!ed.classList.contains("on")) return; if (window.EdPanel) EdPanel.toggle(); else edGo(); };   // the edits sidebar (edpanel.js)
+  ed.addEventListener("click", edOpen);
+  ed.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); edOpen(); } });
   // the status keeps its words in the tooltip too, for when the row is so narrow it shows only its dot
   const edTip = () => { const txt = ed.textContent.trim(), tip = ed.dataset.tip || ""; if (!tip.startsWith(txt)) ed.dataset.tip = txt + ": " + (tip || "the cuts, trims and moves you make on this version show up here"); };
   fitRow($("#tlbar"));
@@ -2351,6 +2353,7 @@ document.addEventListener("DOMContentLoaded", init);
 <script src="/library.js"></script>
 <script src="/clipfx.js"></script>
 <script src="/clippanel.js"></script>
+<script src="/edpanel.js"></script>
 <script src="/blurfx.js"></script>
 <script src="/sfx.js"></script>
 <script src="/music.js"></script>
