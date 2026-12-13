@@ -40,7 +40,7 @@ The Hub (header menu → **Cutnote Hub**) lists every project on their computer 
 3. For a drawing on a composition, the PNG holds the marks only. Lay it over a frame grab of that moment to see what they meant.
 4. Make the change, then:
    - rebuild the composition, or re-export the video
-   - in `review-notes.json`, set that note's `status` to `"done"` and add a short `"reply"` saying what you did
+   - in `review-notes.json`, set that note's `status` to `"done"` and add a short `"reply"` saying what you did (the server adds `doneAt` and `fixRound` itself: the sidebar shows when each note was fixed, and the timeline pins only the latest round of fixes)
    - the player picks up both changes live
 5. **Library components and caption styles.** A note with a `component` (shown as "library component" in the `.md`) was dragged in from the Library or Captions tab.
    - Build it from `library/components/<id>/component.js` with the params in the note (the contract is `library/SPEC.md`), at the note's time and for its length. Time its beats to the words being said there and fit it to the video.

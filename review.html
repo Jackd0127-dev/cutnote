@@ -468,9 +468,39 @@
   .note .tx { white-space: pre-wrap; margin-top: 8px; font-size: 13px; line-height: 1.5; color: var(--ink); outline: none; word-break: break-word; }
   .note .tx[contenteditable="true"] { background: var(--panel-2); border-radius: 8px; padding: 8px 10px; box-shadow: 0 0 0 2px var(--accent); cursor: text; }
   .note .ver { font-size: 11px; color: var(--faint); margin-top: 4px; }
-  .note .reply { margin-top: 10px; padding: 9px 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); color: var(--ink); font-size: 12.5px; line-height: 1.45; display: flex; gap: 8px; align-items: flex-start; }
-  .note .reply b { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px 1px 5px; border-radius: 6px; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 700; }
-  .note .reply b::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .7; }
+  /* the fix: a neon box under the note, with when it was fixed; the latest round's fixes shimmer */
+  .note .reply { position: relative; overflow: hidden; isolation: isolate; margin-top: 10px; padding: 8px 11px 10px; border-radius: 10px; color: var(--ink); font-size: 12.5px; line-height: 1.5;
+    background: color-mix(in srgb, var(--accent) 6%, var(--panel));
+    border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 7%, transparent), 0 0 16px -6px color-mix(in srgb, var(--accent) 70%, transparent); }
+  .note .reply .rh { display: flex; align-items: center; gap: 5px; margin-bottom: 3px; font-size: 11px; font-weight: 650; letter-spacing: .01em; color: var(--accent-text); }
+  .note .reply .rh svg { width: 12px; height: 12px; flex: none; }
+  .note .reply .rh i { font-style: normal; font-weight: 500; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .note .reply .rt { white-space: pre-wrap; word-break: break-word; }
+  .note .reply.fresh::after { content: ""; position: absolute; inset: -1px; z-index: -1; pointer-events: none; background-size: 260% 100%;
+    background-image: linear-gradient(105deg, transparent 38%, color-mix(in srgb, var(--accent) 20%, transparent) 50%, transparent 62%);
+    animation: replyShine 4.2s cubic-bezier(.45,0,.25,1) infinite; }
+  @keyframes replyShine { 0% { background-position: 135% 0; } 50%, 100% { background-position: -35% 0; } }
+  @media (prefers-reduced-motion: reduce) { .note .reply.fresh::after { animation: none; background: none; } }
+  /* "+ Note" on a piece's panel, and the piece it tags in the new note: a neon chip that shimmers */
+  .ib.aboutBtn { flex: none; height: 26px; padding: 0 9px 0 7px; gap: 4px; font-size: 12px; font-weight: 600; color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: var(--accent-soft); }
+  .ib.aboutBtn:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent-text); }
+  .ib.aboutBtn svg { width: 13px; height: 13px; }
+  #aboutTag { position: relative; overflow: hidden; isolation: isolate; display: flex; align-items: center; gap: 7px; margin: 0 0 8px; padding: 5px 5px 5px 10px; border-radius: 9px; font-size: 12px; min-width: 0;
+    background: color-mix(in srgb, var(--accent) 8%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 9%, transparent), 0 0 18px -6px color-mix(in srgb, var(--accent) 80%, transparent); animation: aboutIn .28s cubic-bezier(.22,1,.36,1); }
+  #aboutTag[hidden] { display: none; }
+  #aboutTag::after { content: ""; position: absolute; inset: -1px; z-index: -1; pointer-events: none; background-size: 260% 100%;
+    background-image: linear-gradient(105deg, transparent 38%, color-mix(in srgb, var(--accent) 24%, transparent) 50%, transparent 62%); animation: replyShine 3.4s cubic-bezier(.45,0,.25,1) infinite; }
+  #aboutTag .ab-k { flex: none; font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--accent-text); }
+  #aboutTag b { flex: 1; min-width: 0; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #aboutTag button { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--dim); cursor: pointer; font-size: 11px; }
+  #aboutTag button:hover { background: var(--hover); color: var(--ink); }
+  @keyframes aboutIn { from { opacity: 0; transform: translateY(-3px) scale(.98); } }
+  @media (prefers-reduced-motion: reduce) { #aboutTag, #aboutTag::after { animation: none; } #aboutTag::after { background: none; } }
+  .pill.about { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: var(--accent-soft); box-shadow: 0 0 10px -4px var(--accent); max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+  .note.flash { animation: noteFlash 1.1s ease-out; }
+  @keyframes noteFlash { 0%, 35% { box-shadow: 0 0 0 3px var(--accent), 0 0 22px -4px var(--accent); } 100% { box-shadow: 0 0 0 3px var(--accent-soft); } }
   .note.done { background: var(--panel-2); }
   .note.done .tx { color: var(--dim); text-decoration: line-through; text-decoration-color: var(--faint); }
   .note.done .when { background: transparent; color: var(--dim); }
@@ -500,20 +530,17 @@
   .playbtn.is-playing .pi-play { opacity: 0; transform: scale(.4) rotate(90deg); }
   .playbtn.is-playing .pi-pause { opacity: 1; transform: none; }
   @media (prefers-reduced-motion: reduce) { .playbtn, .playbtn svg { transition: opacity .15s ease; } .playbtn svg, .playbtn .pi-pause, .playbtn.is-playing .pi-play { transform: none; } .playbtn:active { transform: none; } }
-  /* the time readout: current time big, the total and the frame dimmer; fixed widths (set from the video's length) so nothing jumps */
-  /* just the time and the length: no box, no labels (the frame number and the source time are in its hover tip) */
-  .tcr { display: inline-flex; align-items: baseline; gap: 5px; height: 30px; padding: 0 4px; border-radius: 8px; cursor: default;
-    font-family: -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; line-height: 30px; white-space: nowrap; transition: background .15s; }
-  .tcr:hover { background: var(--raise); }
-  .tcr .now { font-size: 15px; font-weight: 650; color: var(--ink); letter-spacing: -.01em; }
-  .tcr .sl { color: var(--faint); font-size: 13px; }
-  .tcr .tot { font-size: 13px; color: var(--faint); }
+  /* the time readout: one quiet chip, "now / length", both the same size and on one line. Tabular digits keep its width
+     steady while it plays; it only grows when the time gains a digit. The frame number and source time live in its tip. */
+  .tcr { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 8px; cursor: default; box-sizing: border-box;
+    background: var(--panel-2); border: 1px solid var(--line); font: 500 13px/1 -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums;
+    letter-spacing: 0; white-space: nowrap; transition: background .15s, border-color .15s; }
+  .tcr:hover { background: var(--raise); border-color: var(--line-2); }
+  .tcr .now { color: var(--ink); font-weight: 650; }
+  .tcr .sl { color: var(--faint); font-weight: 400; }
+  .tcr .tot { color: var(--dim); }
   .tcr .fr, .tcr .src { display: none !important; }
-  .tcr .lb { font: 600 9.5px/1 -apple-system, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); margin-right: 4px; }
-  .tcr .fr, .tcr .src { font-size: 12px; color: var(--dim); padding-left: 9px; border-left: 1px solid var(--line-2); line-height: 14px; }
-  .tcr .src[hidden] { display: none; }
-  .tcr span[data-w] { display: inline-block; text-align: left; font-variant-numeric: tabular-nums; }
-  .tcr .now[data-w] { text-align: right; }   /* hugs the slash: the spare room sits on its left */
+  .tcr .lb { display: none; }
   #range:empty { display: none; }
   #range { height: 26px; padding: 0 9px; border-radius: 8px; border: 1px dashed var(--line-2); color: var(--dim); font-size: 11.5px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   #range b { color: var(--accent-text); font-weight: 700; }
@@ -521,7 +548,7 @@
   /* the transport row folds too (fitRow): the source time goes first, then the range chip shortens, then the small labels */
   #transport.f1 #tcSrc { display: none; }
   #transport.f2 #range .rl { display: none; } #transport.f2 #range .rs { display: inline; } #transport.f2 #range { padding: 0 7px; }
-  #transport.f3 .tcr .lb { display: none; } #transport.f3 .tcr { gap: 4px; }
+  #transport.f3 .tcr { gap: 4px; padding: 0 8px; }
   #transport.f4 #range { display: none; }
   /* row 2: one toolbar — tools, edits, speed, undo, snap / loop / playback speed, settings, then the edit status.
      Labels fold away (into tooltips) step by step when the row gets narrow: classes f1–f4 are set by fitBar() */
@@ -567,6 +594,9 @@
   .tls-o kbd { flex: none; font-size: 10.5px; }
   #tlEdits { height: 26px; padding: 0 2px; font-size: 11.5px; color: var(--faint); display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 8px; }
   #tlEdits.on { color: var(--warn); font-weight: 600; padding: 0 10px 0 9px; background: color-mix(in srgb, var(--warn) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 28%, transparent); }
+  #tlEdits.on { cursor: pointer; transition: background .15s, box-shadow .15s; }
+  #tlEdits.on:hover { background: color-mix(in srgb, var(--warn) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent); }
+  #tlEdits.on:focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
   #tlEdits.on::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 22%, transparent); }
   #tlExport { display: none; }
   #tlgrip { height: 7px; cursor: ns-resize; background: linear-gradient(var(--line-2), var(--line-2)) center / 40px 3px no-repeat; border-top: 1px solid var(--line); }
@@ -698,7 +728,7 @@
   </main>
   <aside>
     <section id="insp" aria-label="Edit the selected piece">
-      <header><div class="nm"><h2 class="it">Edit on frame</h2><small id="inspName"></small></div><button class="ib icon" id="inspClose" data-tip="Close (Esc)" aria-label="Close">✕</button></header>
+      <header><div class="nm"><h2 class="it">Edit on frame</h2><small id="inspName"></small></div><button class="ib aboutBtn" id="inspNote" type="button" data-tip="Write a note about this piece: it gets tagged in the note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Note</button><button class="ib icon" id="inspClose" data-tip="Close (Esc)" aria-label="Close">✕</button></header>
       <div class="body">
         <div class="grp" id="inspTextGrp"><h3>Text<button class="lnk" id="inspTextReset" type="button" data-tip="Put back the text it was built with">Original</button></h3>
           <textarea id="inspText" placeholder="Text on screen"></textarea><div class="was">Was: <span id="inspWas"></span></div></div>
@@ -726,6 +756,7 @@
     <div class="pane on" id="pNotes" role="tabpanel">
     <div id="compose">
       <div class="top"><b>New note</b><span class="tcchip mono" id="atLabel" data-tip="Where the note will be pinned: the playhead, or the I–O range if you marked one">0:00.00</span><span class="keys"><kbd>N</kbd> new <kbd>⏎</kbd> save</span></div>
+      <div id="aboutTag" hidden><span class="ab-k">About</span><b id="aboutName"></b><button type="button" id="aboutX" data-tip="Not about this piece: untag it" aria-label="Untag">✕</button></div>
       <textarea id="text" placeholder="What should change here? Typing pauses the video. Draw on the frame with P or R."></textarea>
       <div class="row">
         <div class="seg" id="kinds">
@@ -782,7 +813,7 @@
         <button id="tlTrimE" data-tip="Trim end (W): cut the piece under the playhead from the playhead to its end"><svg><use href="#i-trime"/></svg><span class="lb">Trim end</span></button>
         <button id="tlDel" data-tip="Delete (⌫): remove the selected clip. Deleting footage closes the gap"><svg><use href="#i-trash"/></svg><span class="lb">Delete</span></button>
       </div>
-      <div class="dd up off" id="ddClipSpeed"></div>
+      <div class="dd up off" id="ddClipSpeed" hidden style="display:none"></div><!-- clip speed lives in the clip panel (sidebar) -->
       <div class="dd up" id="ddVol" style="display:none" data-tip="Volume of the selected sound effect"></div>
       <div class="seg">
         <button id="tlUndo" data-tip="Undo (⌘Z)" aria-label="Undo"><svg><use href="#i-undo"/></svg></button>
@@ -816,6 +847,9 @@ const S = {
   filter: store.get("hfr:filter") || "open", allVer: store.get("hfr:allVer") === "1",
 };
 const showDone = () => S.filter !== "open";
+// the timeline pins open notes, and fixed ones only from the latest round of fixes (the sidebar lists every round)
+const lastFix = () => S.notes.reduce((m, n) => n.status === "done" && S.comp && n.comp === S.comp.id && n.fixRound > m ? n.fixRound : m, 0);
+const pinned = n => !!S.comp && n.comp === S.comp.id && (n.status !== "done" || (n.fixRound || 0) === lastFix());
 const fmt = t => { t = Math.max(0, t || 0); const m = Math.floor(t / 60); return m + ":" + (t - m * 60).toFixed(2).padStart(5, "0"); };
 // every write says which project this page is showing: if another tab switched project in the Hub, the server refuses it and we reload
 const api = (p, body) => fetch(p, body ? { method: "POST", headers: { "Content-Type": "application/json", "X-Cutnote-Project": (S.info && S.info.project) || "" }, body: JSON.stringify(body) } : {})
@@ -1270,13 +1304,14 @@ function renderNotes() {
     const range = n.end != null ? "–" + fmt(n.end) : "";
     const stale = S.comp && n.comp === S.comp.id && !done && n.compMtime && S.mtime > n.compMtime + 1 ? '<span class="pill stale" title="This version was rebuilt after the note was written">rebuilt</span>' : "";
     const inkTag = (n.drawing && n.drawing.shapes && n.drawing.shapes.length ? '<span class="pill ink" title="Has a drawing: click to see it on the frame">✎ drawing</span>' : "")
-      + (n.component && n.component.id ? `<span class="pill ink" title="Library component: Claude builds it here">▦ ${esc(n.component.name || n.component.id)}</span>` : "");
+      + (n.component && n.component.id ? `<span class="pill ink" title="Library component: Claude builds it here">▦ ${esc(n.component.name || n.component.id)}</span>` : "")
+      + (n.about && (n.about.name || n.about.key) ? `<span class="pill about" data-tip="This note is about ${esc(n.about.name || n.about.key)}">◎ ${esc(n.about.name || n.about.key)}</span>` : "");
     const other = S.allVer && S.comp && n.comp !== S.comp.id ? `<div class="ver">${esc(n.label || n.comp)}</div>` : "";
     d.innerHTML = `<div class="meta"><span class="dot ${done ? "done" : k}"></span><span class="when mono">${fmt(n.t)}${range}</span><span class="kind">${esc(k)}</span>${inkTag}${stale}
       <span class="acts"><button data-a="done" data-tip="${done ? "Reopen: put it back on the to-do list" : "Mark done"}" aria-label="${done ? "Reopen" : "Mark done"}">${ico(done ? "undo" : "check")}</button><button data-a="edit" data-tip="Edit the text" aria-label="Edit">${ico("edit")}</button><button data-a="del" data-tip="Delete the note" aria-label="Delete">${ico("trash")}</button></span></div>
-      <div class="tx"></div>${other}${n.reply ? '<div class="reply"><b>Claude</b><span></span></div>' : ""}`;
+      <div class="tx"></div>${other}${n.reply ? `<div class="reply${done && n.fixRound && n.fixRound === lastFix() ? " fresh" : ""}"><div class="rh">${done ? ico("check") + "Fixed" + (n.doneAt ? ` <i>${esc(fixedWhen(n.doneAt))}</i>` : "") : "Reply"}</div><div class="rt"></div></div>` : ""}`;
     d.querySelector(".tx").textContent = n.text || "";
-    if (n.reply) d.querySelector(".reply span").textContent = n.reply;
+    if (n.reply) d.querySelector(".reply .rt").textContent = n.reply;
     return d;
   }));
 }
@@ -1285,6 +1320,17 @@ async function noteOp(op, note) {
   S.notes = data.notes || []; S.approved = data.approved || {}; S.allEdits = data.edits || {}; S.changes = data.changes || {}; renderNotes(); draw();
   const st = await api("/api/stat"); S.notesMtime = st.__notes;
 }
+// "+ Note" on a piece's panel: the Notes tab opens with that piece tagged above the text box, pinned where the playhead is
+function noteAbout(ab) {
+  S.about = ab && (ab.key || ab.name) ? { key: ab.key || null, name: String(ab.name || ab.key).replace(/\s+/g, " ").trim().slice(0, 120), kind: ab.kind || "element" } : null;
+  const tag = $("#aboutTag"); tag.hidden = !S.about;
+  if (!S.about) return;
+  $("#aboutName").textContent = S.about.name; tag.style.animation = "none"; void tag.offsetWidth; tag.style.animation = "";
+  inspCommit(); TL.sel = null; FE.sel = null; renderInsp(); draw();
+  startNote();
+}
+$("#aboutX").onclick = () => { noteAbout(null); $("#text").focus(); };
+$("#inspNote").onclick = () => noteAbout({ key: IN.key, name: IN.name, kind: isMainKey(IN.key || "") ? "seg" : "element" });
 function startNote() {
   if (window.SidePane) SidePane.show("notes");
   if (FE.sel) { inspCommit(); feSelect(null); }
@@ -1302,7 +1348,8 @@ async function saveNote() {
   const note = { comp: S.comp.id, label: S.comp.label, compMtime: S.mtime, t: +t.toFixed(3), end: r ? +S.outT.toFixed(3) : null,
     frame: Math.round(t * FPS), kind: S.kind, text: text || "(see drawing)", context: contextAt(t) };
   if (INK.draft.length) note.drawing = inkExport(INK.draft, t);
-  await noteOp("add", note);
+  if (S.about) note.about = S.about;
+  await noteOp("add", note); noteAbout(null);
   INK.draft = []; INK.cur = null; updateAt(); drawInk();
   $("#text").value = ""; $("#text").blur(); toast("Note saved");
 }
@@ -1336,6 +1383,23 @@ $("#text").addEventListener("keydown", e => {
 });
 function setKind(k) { S.kind = k; document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", String(c.dataset.k === k))); }
 document.querySelectorAll(".chip").forEach(c => c.onclick = () => setKind(c.dataset.k));
+// when a note was fixed, in the reader's own clock: "21:14", "yesterday 21:14", "12 Dec 21:14"
+function fixedWhen(iso) {
+  const d = new Date(iso); if (isNaN(d)) return "";
+  const now = new Date(), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), gap = Math.round((day(now) - day(d)) / 864e5);
+  return gap === 0 ? "today " + hm : gap === 1 ? "yesterday " + hm : d.toLocaleDateString([], { day: "numeric", month: "short" }) + " " + hm;
+}
+// a pin on the timeline (or [ / ]) picks its note: the sidebar shows it, scrolls to it and flashes it; picking it again lets go
+function pickNote(n) {
+  if (S.sel === n.id) { S.sel = null; renderNotes(); draw(); return; }
+  S.sel = n.id; pause(); seek(n.t);
+  if (n.end != null) { S.inT = n.t; S.outT = n.end; showRange(); }
+  if (window.SidePane) SidePane.show("notes");
+  if (!visibleNotes().some(x => x.id === n.id)) setFilter("all"); else { renderNotes(); draw(); }
+  const el = document.querySelector(`.note[data-id="${n.id}"]`);
+  if (el) { el.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); }
+}
 function setFilter(f, all) {
   if (f) { S.filter = f; store.set("hfr:filter", f); }
   if (all != null) { S.allVer = all; store.set("hfr:allVer", all ? "1" : "0"); }
@@ -1778,8 +1842,9 @@ function savedInk() {
     && (S.t >= n.t - 0.04 && S.t <= (n.end != null ? n.end : n.t + 0.75) || (INK.sel && INK.sel.owner === n.id)));
 }
 function drawInk() {
-  const dpr = devicePixelRatio || 1, W = ink.clientWidth, H = ink.clientHeight;
+  const W = ink.clientWidth, H = ink.clientHeight;
   if (!W || !H) return;
+  const dpr = Math.min(devicePixelRatio || 1, Math.sqrt(2e7 / (W * H)));   // zoomed far in, keep the canvas a sane size
   const saved = INK.hidden ? [] : savedInk();
   const sig = [W, H, dpr, INK.ver, INK.hidden, INK.draft.length, saved.map(n => n.id + n.status).join(",")].join("|");
   if (sig === inkSig && !INK.cur) return;   // nothing changed: skip the repaint
@@ -1838,16 +1903,11 @@ function showRange() {
   updateAt(); draw();
 }
 // the readout: current program time, the length, the frame number, and the source time when the cut differs.
-// Each part gets a fixed width measured from the longest time this video can show (its digits as zeros, in that part's
-// own font), so the digits never push anything around and there is no empty gap beside them.
-const tcFit = (el, text) => { const c = tcFit.c || (tcFit.c = document.createElement("canvas").getContext("2d")), cs = getComputedStyle(el);
-  c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; el.style.minWidth = Math.ceil(c.measureText(text.replace(/\d/g, "0")).width + 1) + "px"; };
 function tc() {
   const E = toE(S.t), ed = seqEdited(), D = progDur();
   const a = fmt(E), tot = fmt(D), f = String(Math.round(E * FPS)), src = ed ? fmt(S.t) : "";
   if (tc.d !== D) {
-    tc.d = D; const long = [tot, fmt(S.dur || D)].sort((x, y) => y.length - x.length)[0];
-    for (const id of ["#tc", "#tcTot", "#tcSrcT"]) tcFit($(id), long);
+    tc.d = D;
     $("#tcF").style.minWidth = Math.max(1, String(Math.round(Math.max(D, S.dur || 0) * FPS)).length) + "ch";
   }
   if (tc.a !== a) { $("#tc").textContent = a; tc.a = a; }
@@ -1918,7 +1978,7 @@ document.addEventListener("keydown", e => {
   // tools
   else if (K === "b") { const on = TL.tool !== "razor"; tlSetTool(on ? "razor" : "select"); if (on) setTool("select"); toast(on ? "Blade: click the timeline to cut (B to leave)" : "Select"); }
   else if (K === "c") { const on = TL.tool !== "razor"; tlSetTool(on ? "razor" : "select"); toast(on ? "Blade: click the timeline to cut" : "Select"); }
-  else if (k === "0" && PZ.z > 1) pzTo(1, null, null, true);   // back to the whole video
+  else if (k === "0" && PZ.z !== 1) pzTo(1, null, null, true);   // back to the whole video
   else if (K === "v" || K === "a") { setTool("select"); tlSetTool("select"); }
   else if (K === "y") { const on = TL.tool !== "slip"; tlSetTool(on ? "slip" : "select"); if (on) setTool("select"); toast(on ? "Slip: drag a footage piece to change which moment it shows" : "Select"); }
   else if (K === "t") { const on = TL.tool !== "roll"; tlSetTool(on ? "roll" : "select"); if (on) setTool("select"); toast(on ? "Roll: drag a cut to move it" : "Select"); }
@@ -2112,25 +2172,25 @@ function setCanvas(w, h) {
 /* Pinch (or ⌘/Ctrl + scroll) over the player zooms the video around the cursor, like a canvas: the frame really grows
    (no CSS scale), so drawing, blurs and moving things on it stay exact. Two-finger scroll pans while zoomed; the chip in
    the corner shows how far in you are and Fit (or 0) goes back. */
-const PZ = { z: 1, x: 0, y: 0 };
+const PZ = { z: 1, x: 0, y: 0 }, PZ_MIN = 0.1, PZ_MAX = 15;   // 10% to 1500%
 function fitFrame() {
   const st = $("#stage"), f = $("#frame"), pad = 32;
   const bw = Math.max(40, st.clientWidth - pad), bh = Math.max(40, st.clientHeight - pad), k = Math.min(bw / S.W, bh / S.H) * PZ.z;
   f.style.width = Math.floor(S.W * k) + "px"; f.style.height = Math.floor(S.H * k) + "px";
-  pzClamp(); f.style.translate = PZ.z > 1 ? `${Math.round(PZ.x)}px ${Math.round(PZ.y)}px` : "";
-  const c = $("#pzChip"); if (c) { c.hidden = PZ.z <= 1.001; $("#pzPct").textContent = Math.round(PZ.z * 100) + "%"; }
+  pzClamp(); f.style.translate = PZ.z !== 1 ? `${Math.round(PZ.x)}px ${Math.round(PZ.y)}px` : "";
+  const c = $("#pzChip"); if (c) { c.hidden = PZ.z === 1; $("#pzPct").textContent = Math.round(PZ.z * 100) + "%"; }
   inkSig = ""; RF.paint(); fitTools();
 }
 function pzClamp() {   // keep some of the video in view: it can't be panned past its own edges
   const st = $("#stage"), f = $("#frame");
   const lim = (fs, ss) => Math.abs(fs - ss) / 2 + (fs > ss ? 60 : 0);   // smaller than the stage: stays inside it; bigger: its edges can't come in past 60 px
   const mx = lim(f.offsetWidth, st.clientWidth - 32), my = lim(f.offsetHeight, st.clientHeight - 32);
-  if (PZ.z <= 1.001) { PZ.z = 1; PZ.x = PZ.y = 0; return; }
+  if (Math.abs(PZ.z - 1) < 0.02) { PZ.z = 1; PZ.x = PZ.y = 0; return; }   // close enough to fit: snap to it
   PZ.x = Math.max(-mx, Math.min(mx, PZ.x)); PZ.y = Math.max(-my, Math.min(my, PZ.y));
 }
 function pzTo(z, cx, cy, anim) {   // zoom to z keeping the screen point (cx, cy) where it is
   const st = $("#stage").getBoundingClientRect(), f = $("#frame");
-  z = Math.max(1, Math.min(8, z)); const k = z / PZ.z;
+  z = Math.max(PZ_MIN, Math.min(PZ_MAX, z)); const k = z / PZ.z;
   if (cx == null) { cx = st.left + st.width / 2; cy = st.top + st.height / 2; }
   const ox = st.left + st.width / 2 + PZ.x, oy = st.top + st.height / 2 + PZ.y;   // the frame's centre on screen now
   PZ.x = cx - (st.left + st.width / 2) - (cx - ox) * k; PZ.y = cy - (st.top + st.height / 2) - (cy - oy) * k; PZ.z = z;
@@ -2138,9 +2198,9 @@ function pzTo(z, cx, cy, anim) {   // zoom to z keeping the screen point (cx, cy
   if (anim) setTimeout(() => f.classList.remove("pz-anim"), 260);
 }
 $("#stage").addEventListener("wheel", e => {
-  if (!e.target.closest("#frame") && PZ.z <= 1) return;
+  if (!e.target.closest("#frame") && PZ.z === 1) return;
   if (e.ctrlKey || e.metaKey) { e.preventDefault(); pzTo(PZ.z * Math.exp(-e.deltaY * (e.ctrlKey && !e.metaKey ? 0.012 : 0.004)), e.clientX, e.clientY); }   // pinch sends small ctrl deltas
-  else if (PZ.z > 1) { e.preventDefault(); PZ.x -= e.deltaX; PZ.y -= e.deltaY; fitFrame(); }
+  else if (PZ.z !== 1) { e.preventDefault(); PZ.x -= e.deltaX; PZ.y -= e.deltaY; fitFrame(); }
 }, { passive: false });
 {
   const c = document.createElement("div"); c.id = "pzChip"; c.hidden = true;
@@ -2251,6 +2311,8 @@ function fitRow(bar, before) {
 }
 {
   const ed = $("#tlEdits");
+  ed.addEventListener("click", () => { if (ed.classList.contains("on")) edGo(); });
+  ed.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && ed.classList.contains("on")) { e.preventDefault(); edGo(); } });
   // the status keeps its words in the tooltip too, for when the row is so narrow it shows only its dot
   const edTip = () => { const txt = ed.textContent.trim(), tip = ed.dataset.tip || ""; if (!tip.startsWith(txt)) ed.dataset.tip = txt + ": " + (tip || "the cuts, trims and moves you make on this version show up here"); };
   fitRow($("#tlbar"));

@@ -355,6 +355,7 @@
   title.title = "Open Cutnote Hub to switch project"; title.style.cursor = "pointer"; title.onclick = () => H.show(true);
   const oldTitle = document.getElementById("title"); if (oldTitle && oldTitle !== title) oldTitle.remove();
   brand.after(title);
+  if (!brand.nextElementSibling || !brand.nextElementSibling.matches(".div")) { const dv = document.createElement("span"); dv.className = "div"; dv.setAttribute("aria-hidden", "true"); brand.after(dv); }   // brand | project | version, one divider between each
   // hover reveals the Editor / Hub menu; picking one switches with the Hub's fade
   function brandMenu(el) {
     let t = 0; const btn = el.querySelector(".brandBtn"), set = on => { el.classList.toggle("open", on); btn.setAttribute("aria-expanded", String(on)); };

@@ -33,6 +33,7 @@
   const aside = $("#insp").parentElement;
   aside.insertAdjacentHTML("beforeend", `<section id="clipp" aria-label="Clip settings">
     <header><span class="cp-ic" id="cpIc"></span><div class="nm"><h2 class="it" id="cpT">Clip</h2><small id="cpN"></small></div>
+      <button class="ib aboutBtn" id="cpNote" type="button" data-tip="Write a note about this clip: it gets tagged in the note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Note</button>
       <button class="ib icon" id="cpX" type="button" data-tip="Close (Esc)" aria-label="Close">✕</button></header>
     <div class="body" id="cpB"></div></section>`);
   const sst = document.createElement("style");   // same look as the on-frame editor, then its own pieces
@@ -389,6 +390,11 @@
     if (!P.classList.contains("on")) { P.classList.add("on"); if (window.SidePane && !SidePane.isOpen()) SidePane.setOpen(true); }
   }
   function close() { commit(); CP.cur = null; P.classList.remove("on"); }
+  $("#cpNote").onclick = () => {
+    const cur = CP.cur; if (!cur) return;
+    const name = cur.type === "seg" ? "Footage " + $("#cpN").textContent.split(" of the source")[0] : cur.type === "blur" ? "Blur box at " + fmt(toE(cur.c.start)) : ($("#cpN").textContent || $("#cpT").textContent);
+    commit(); close(); noteAbout({ key: cur.type === "seg" ? null : cur.key, name, kind: cur.type });
+  };
   $("#cpX").onclick = () => { close(); TL.sel = null; FE.sel = null; draw(); };
   let lastKey = null;
   setInterval(() => {

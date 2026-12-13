@@ -1,7 +1,9 @@
 {
-  "version": "2.3.2",
+  "version": "2.4.0",
   "date": "13 Dec 2026",
   "notes": [
-    "Tighter time readout: the current time sits right beside the total, with no empty gap, however long the video."
+    "Only the latest fixes on the timeline: older rounds stay in the sidebar, and each fix shows when it was done in a glowing reply box.",
+    "Jump to it: a note's pin opens and scrolls to its note, and the edits chip steps through each edit you made.",
+    "Note on any piece: + Note on a clip or on-frame element tags it in a new note. Zoom now goes from 10% to 1500%."
   ]
 }
