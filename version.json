@@ -1,9 +1,11 @@
 {
-  "version": "2.6.0",
-  "date": "13 Dec 2026",
+  "version": "2.7.0",
+  "date": "14 Dec 2026",
   "notes": [
-    "Custom speed: the speed menu's new Custom option has a slider and a number box from 0.1× to 100× in 0.1 steps.",
-    "Export at your speed: switch on \"Render and export at this speed\" and Export cut and the final render play the whole video at it.",
-    "Faster than 16×: above the browser's limit the player steps through frames, so even 100× previews."
+    "Volume starts where the edit set it: a sound built at 22% shows 22% in the Volume slider, not 100%.",
+    "Hear the footage's volume live: when the face video is muted and its sound is a separate voice track, the Footage volume, fades and mute play on that track.",
+    "Right-click Select to change how the pointer looks (arrow, crosshair or dot), Arrow to draw plain lines, and Scribble to draw dashed.",
+    "Click the grey area round the video to let go of whatever is selected.",
+    "Custom speed takes any typed value, like 1.25×; the slider still moves in 0.1 steps."
   ]
 }

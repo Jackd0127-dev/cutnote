@@ -164,8 +164,10 @@ window.CnIcons = (() => {
   const F = {
     sp: { get: () => CP.cur.type === "seg" ? spOf(seg()) : eff(CP.cur.c).sp },
     rev: { get: () => !!(CP.cur.type === "seg" ? seg().rev : clipO().rev), set: v => CP.cur.type === "seg" ? segPatch({ rev: v }) : clipPatch({ rev: v }) },
-    vol: { get: () => { const o = CP.cur.type === "seg" ? seg() : clipO(); return o.vol == null ? 1 : +o.vol; },
-      set: v => { v = Math.abs(v - 1) < 0.005 ? null : v; CP.cur.type === "seg" ? segPatch({ vol: v }) : clipPatch({ vol: v }); } },
+    // shown and set as the real level: the edit keeps a multiple of the level it was built at (data-volume)
+    vol: { base: () => CP.cur.type === "seg" ? segBaseVol() : baseVol(CP.cur.c),
+      get: () => { const o = CP.cur.type === "seg" ? seg() : clipO(); return (o.vol == null ? 1 : +o.vol) * F.vol.base(); },
+      set: v => { const b = F.vol.base(); let m = v / b; m = Math.abs(v - b) < 0.005 ? null : Math.round(m * 10000) / 10000; CP.cur.type === "seg" ? segPatch({ vol: m }) : clipPatch({ vol: m }); } },
     op: { get: () => { const o = CP.cur.type === "seg" ? seg() : frameO(); return o.op == null ? 1 : +o.op; },
       set: v => { v = v > 0.995 ? null : v; CP.cur.type === "seg" ? segPatch({ op: v }) : framePatch({ op: v }); } },
     fadeIn: { get: () => +((CP.cur.type === "seg" ? seg() : clipO()).fadeIn || 0), set: v => fadeSet("fadeIn", v) },
@@ -266,7 +268,7 @@ window.CnIcons = (() => {
     if (has("sp")) { const v = F.sp.get(); setR("sp", spToX(v)); setM("sp", v.toFixed(2) + "×"); B.querySelectorAll("[data-sp]").forEach(b => b.classList.toggle("on", Math.abs(+b.dataset.sp - v) < 1e-3)); rDis("sp", v === 1); }
     if (has("vol")) {
       const v = F.vol.get(), out = t === "seg" && seg().mute;
-      setR("vol", Math.round(v * 100)); setM("vol", Math.round(v * 100) + "%"); rDis("vol", v === 1);
+      setR("vol", Math.round(v * 100)); setM("vol", Math.round(v * 100) + "%"); rDis("vol", Math.abs(v - F.vol.base()) < 0.005);
       const i = B.querySelector('[data-f="vol"]'); i.disabled = !!out;
       const n = B.querySelector('[data-n="vol"]'); n.hidden = !(out || v > 1);
       n.textContent = out ? "Its sound is on the Audio track now: select it there to change its volume, or put it back below." : "Above 100% plays at full volume here; the export and rebuild make it louder.";
@@ -357,7 +359,7 @@ window.CnIcons = (() => {
       if (k === "sp") { tlSetSpeed(1); return; }
       if (k === "bamt") { tlBegin(); BlurFx.setAmt(cur.c.sfx, 1); tlCommit(); CP.sig = ""; paint(); return; }
       tlBegin();
-      if (k === "vol") F.vol.set(1); else if (k === "op") F.op.set(1);
+      if (k === "vol") F.vol.set(F.vol.base()); else if (k === "op") F.op.set(1);
       else if (k === "fade") { F.fadeIn.set(0); F.fadeOut.set(0); }
       else if (k === "frame") tfSet({ s: null, dx: null, dy: null });
       else if (k === "crop") cur.type === "seg" ? segPatch({ crop: null }) : clipPatch({ crop: null });

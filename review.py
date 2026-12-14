@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = next((d for d in (os.environ.get("CUTNOTE_LIBRARY"), os.path.join(HERE, "library"),
                         os.path.normpath(os.path.join(HERE, "..", "..", "library"))) if d and os.path.isdir(d)),
            os.path.join(HERE, "library"))
-VERSION = "2.6.0"
+VERSION = "2.7.0"
 # updates: the published version.json on the main branch says what the newest version is and what changed
 REPO = "Jackd0127-dev/cutnote"
 UPDATE_URL = os.environ.get("CUTNOTE_UPDATE_URL", f"https://raw.githubusercontent.com/{REPO}/main/version.json")
@@ -1022,14 +1022,14 @@ def seg_speed(s_):
 
 
 def out_speed(v):
-    """The chosen output speed, 0.1x to 100x in 0.1 steps (1 when unset or not a number)."""
+    """The chosen output speed, 0.1x to 100x to 0.01 (1 when unset or not a number)."""
     try:
         v = float(v)
     except (TypeError, ValueError):
         return 1
     if not v == v:
         return 1
-    return round(min(100.0, max(0.1, v)) * 10) / 10
+    return round(min(100.0, max(0.1, v)) * 100) / 100
 
 
 def atempo_chain(sp):
@@ -1129,7 +1129,7 @@ def render_md(data, st):
              "Written by the review player (review.py).",
              "Work through the open notes, then set each one's status to `done` in review-notes.json",
              "(add a short `reply`); the player picks the change up live. Times are composition time of that version.",
-             "Notes marked ✎ have a drawing the reviewer made on that frame (scribbles and boxes, in their chosen colours): open its PNG",
+             "Notes marked ✎ have a drawing the reviewer made on that frame (scribbles, lines, arrows and boxes, in their chosen colours): open its PNG",
              "to see it. Positions are pixels on the composition canvas (see each drawing's size). A drawing on live code is marks only (transparent), so",
              "lay it over a snapshot of that frame to see exactly what was marked; on a rendered file the frame is already under it.", ""]
     notes = data.get("notes", [])
@@ -1240,11 +1240,14 @@ def _drawing_md(n, st):
                 out.append(f"    - {col} {'circle' if s.get('shape') == 'circle' else 'box'}: x {x0:.0f}–{x1:.0f}, y {y0:.0f}–{y1:.0f}")
             elif s.get("type") == "arrow":
                 (ax, ay), (bx, by) = s["pts"][0], s["pts"][-1]
-                out.append(f"    - {col} arrow from ({ax * W:.0f}, {ay * H:.0f}) pointing at ({bx * W:.0f}, {by * H:.0f})")
+                if s.get("head") is False:
+                    out.append(f"    - {col} straight line from ({ax * W:.0f}, {ay * H:.0f}) to ({bx * W:.0f}, {by * H:.0f})")
+                else:
+                    out.append(f"    - {col} arrow from ({ax * W:.0f}, {ay * H:.0f}) pointing at ({bx * W:.0f}, {by * H:.0f})")
             else:
                 xs = [p[0] * W for p in s["pts"]]
                 ys = [p[1] * H for p in s["pts"]]
-                out.append(f"    - {col} scribble across x {min(xs):.0f}–{max(xs):.0f}, y {min(ys):.0f}–{max(ys):.0f}")
+                out.append(f"    - {col} {'dashed scribble' if s.get('dash') else 'scribble'} across x {min(xs):.0f}–{max(xs):.0f}, y {min(ys):.0f}–{max(ys):.0f}")
         except (KeyError, TypeError, IndexError, ValueError):
             continue
     if len(shapes) > 15:

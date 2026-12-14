@@ -5,7 +5,8 @@
    S.ed.sfx item {kind: "blur", start (source time), dur, row, x, y, w, h (fractions of the frame), shape, amt}.
    It shares the sound items' list so it moves, trims, copies and undoes like them, but it never plays a sound.
    It shows live over the player, Export cut blurs it into a plain video, and review-notes.md tells the assistant to
-   blur it in the build. Right-click the Box or Blur tool (or a blur on the frame) to switch between square and round. */
+   blur it in the build. Right-click the Box or Blur tool (or a blur on the frame) to switch between square and round.
+   The same menu styles the other tools: the Select pointer's look, Arrow or plain line, solid or dashed scribble. */
 (() => {
   const BLUR_SIGMA = 24;   // canvas px at 1080 wide for strength 1 (the export uses the same)
   const items = () => sfxItems().filter(it => it.kind === "blur");
@@ -43,33 +44,54 @@
   @media (prefers-reduced-motion: reduce) { #shapeMenu { transition: opacity .12s; transform: none; } }`;
   document.head.appendChild(st);
 
-  /* ----- the tool icons follow the chosen shape ----- */
+  /* ----- the tool icons follow the chosen style ----- */
+  const RND = (d, x) => `<path d="${d}" stroke-linecap="round" stroke-linejoin="round"${x || ""}/>`;
   const ICON = {
     box: { square: '<rect x="4" y="5" width="16" height="14" rx="2"/>', circle: '<ellipse cx="12" cy="12" rx="8.5" ry="7.5"/>' },
+    arrow: { arrow: RND("M5 19L19 5M10 5h9v9"), line: RND("M5 19L19 5") },
+    pen: { solid: RND("M3 17c3-1 4-6 7-6s2 5 5 5 4-6 6-8"), dashed: RND("M3 17c3-1 4-6 7-6s2 5 5 5 4-6 6-8", ' stroke-dasharray="3.2 3.4"') },
+    select: { arrow: RND("M6 3.5l12.5 7.2-5.6 1.7-2.7 5.3z"), cross: RND("M12 3v6M12 15v6M3 12h6M15 12h6"), dot: '<circle cx="12" cy="12" r="8" opacity=".35"/><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>' },
     blur: {
       square: '<rect x="4" y="5" width="16" height="14" rx="2" stroke-dasharray="3 2.4"/><g fill="currentColor" stroke="none"><circle cx="9" cy="10" r="1.3"/><circle cx="15" cy="10" r="1.3" opacity=".6"/><circle cx="12" cy="14" r="1.3" opacity=".8"/></g>',
       circle: '<ellipse cx="12" cy="12" rx="8.5" ry="7.5" stroke-dasharray="3 2.4"/><g fill="currentColor" stroke="none"><circle cx="9" cy="10.5" r="1.3"/><circle cx="15" cy="10.5" r="1.3" opacity=".6"/><circle cx="12" cy="14.5" r="1.3" opacity=".8"/></g>',
     },
   };
+  // what each style is called: the menu's heading, its options, and the tool's name once picked
+  const NAMES = {
+    box: { h: "Box shape", square: "Square", circle: "Circle", tool: { square: "Box", circle: "Circle" } },
+    blur: { h: "Blur shape", square: "Square", circle: "Circle", tool: { square: "Blur", circle: "Round blur" } },
+    arrow: { h: "Arrow or line", arrow: "Arrow", line: "Line", tool: { arrow: "Arrow", line: "Line" } },
+    pen: { h: "Scribble line", solid: "Solid", dashed: "Dashed", tool: { solid: "Scribble", dashed: "Dashed scribble" } },
+    select: { h: "Pointer", arrow: "Arrow", cross: "Crosshair", dot: "Dot", tool: { arrow: "Select", cross: "Select (crosshair)", dot: "Select (dot)" } },
+  };
+  const SAID = {
+    box: { square: "Boxes: drag one round something", circle: "Circles: drag one round something" },
+    blur: { square: "Blur: drag over what to hide", circle: "Round blur: drag over what to hide" },
+    arrow: { arrow: "Arrows: drag from where it starts to what it points at", line: "Lines: drag a straight line, no arrowhead" },
+    pen: { solid: "Scribble: draw freehand", dashed: "Dashed scribble: draw freehand in dashes" },
+    select: { arrow: "Pointer: arrow", cross: "Pointer: crosshair", dot: "Pointer: dot" },
+  };
   function paintIcons() {
     for (const b of document.querySelectorAll("#tools [data-shape-of]")) {
       const k = b.dataset.shapeOf, v = ToolShape.get(k), svg = b.querySelector("svg");
-      if (svg && svg.dataset.v !== v) { svg.innerHTML = ICON[k][v]; svg.dataset.v = v; }
-      b.setAttribute("aria-label", (k === "box" ? (v === "circle" ? "Circle" : "Box") : (v === "circle" ? "Round blur" : "Blur")));
+      if (svg && svg.dataset.v !== v) {
+        for (const [a, x] of [["viewBox", "0 0 24 24"], ["fill", "none"], ["stroke", "currentColor"], ["stroke-width", "2"]]) svg.setAttribute(a, x);
+        svg.innerHTML = ICON[k][v]; svg.dataset.v = v;
+      }
+      b.setAttribute("aria-label", NAMES[k].tool[v]);
     }
   }
   paintIcons();
 
-  /* ----- the shape menu: right-click the Box or Blur tool (or a blur on the frame) ----- */
+  /* ----- the style menu: right-click a tool (Select, Arrow, Scribble, Box, Blur) or a blur on the frame ----- */
   const menu = document.createElement("div"); menu.id = "shapeMenu"; menu.setAttribute("role", "menu"); document.body.appendChild(menu);
-  let menuFor = null;   // { tool: "box" | "blur" } or { item }
+  let menuFor = null;   // { tool: "select" | "arrow" | "pen" | "box" | "blur" } or { item }
   function openMenu(x, y, target, below) {
     menuFor = target;
     const k = target.item ? "blur" : target.tool, cur = target.item ? (target.item.shape === "circle" ? "circle" : "square") : ToolShape.get(k);
     const ic = v => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${ICON[k][v]}</svg>`;
-    menu.innerHTML = `<div class="h">${target.item ? "This blur" : k === "box" ? "Box shape" : "Blur shape"}</div><div class="opts">
-      <button type="button" role="menuitemradio" data-v="square" class="${cur === "square" ? "on" : ""}" aria-checked="${cur === "square"}">${ic("square")}Square</button>
-      <button type="button" role="menuitemradio" data-v="circle" class="${cur === "circle" ? "on" : ""}" aria-checked="${cur === "circle"}">${ic("circle")}Circle</button></div>`;
+    menu.innerHTML = `<div class="h">${target.item ? "This blur" : NAMES[k].h}</div><div class="opts">${(TOOL_OPTS[k] || []).map(v =>
+      `<button type="button" role="menuitemradio" data-v="${v}" class="${cur === v ? "on" : ""}" aria-checked="${cur === v}">${ic(v)}${NAMES[k][v]}</button>`).join("")}</div>`;
     menu.style.left = "0px"; menu.style.top = "0px"; menu.classList.remove("on");
     const r = menu.getBoundingClientRect(), vw = innerWidth, vh = innerHeight;
     menu.style.transformOrigin = below ? "top left" : "left center";
@@ -83,9 +105,24 @@
     const v = b.dataset.v, t = menuFor;
     menu.querySelectorAll("button[data-v]").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", x === b); });
     if (t.item) BZ.setShape(t.item, v);
-    else { ToolShape.set(t.tool, v); paintIcons(); setTool(t.tool); tlSetTool("select"); toast(t.tool === "box" ? (v === "circle" ? "Circles: drag one round something" : "Boxes: drag one round something") : (v === "circle" ? "Round blur: drag over what to hide" : "Blur: drag over what to hide")); }
+    else {
+      ToolShape.set(t.tool, v); paintIcons();
+      if (!restyleMark(t.tool, v)) { setTool(t.tool); tlSetTool("select"); toast(SAID[t.tool][v]); }
+    }
     setTimeout(closeMenu, 160);   // let the pill land first
   });
+  // a selected arrow or scribble takes the style picked for its tool straight away (one undo step), like a colour does
+  function restyleMark(tool, v) {
+    if (tool !== "arrow" && tool !== "pen") return false;
+    const sh = selShape(); if (!sh || sh.type !== tool) return false;
+    const was = JSON.parse(JSON.stringify(sh));
+    if (tool === "arrow") { if (v === "line") sh.head = false; else delete sh.head; }
+    else { if (v === "dashed") sh.dash = true; else delete sh.dash; }
+    if (JSON.stringify(sh) === JSON.stringify(was)) return true;
+    inkHistory(INK.sel.owner, INK.sel.i, was); inkCommit(INK.sel.owner); inkBump();
+    toast(tool === "arrow" ? (v === "line" ? "Made it a line" : "Made it an arrow") : (v === "dashed" ? "Made it dashed" : "Made it solid"));
+    return true;
+  }
   document.addEventListener("pointerdown", e => { if (!menu.contains(e.target)) closeMenu(); }, true);
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenu(); }, true);
   addEventListener("blur", closeMenu);

@@ -21,7 +21,7 @@ It runs on your machine and needs no account or upload. It is one Python file pl
 
 - **Live review.** Plays HyperFrames compositions straight from their HTML and reloads by itself when the file is rebuilt, keeping your place. Also plays `.mp4`, `.mov`, `.m4v` and `.webm` files.
 - **Timestamped notes.** Press <kbd>N</kbd>, type, press <kbd>Enter</kbd>. Notes are tagged *Fix*, *Change* or *Remember*, can cover an in/out range, and record what was on screen at that moment. They land in `review-notes.md` and `review-notes.json`.
-- **Draw on any frame.** Scribble and box tools, any colour and three line widths. Marks can be selected, moved, resized and deleted. Each drawing is saved as a PNG next to the notes.
+- **Draw on any frame.** Scribble, arrow and box tools, any colour and three line widths. Right-click a tool to change it: dashed scribbles, plain lines instead of arrows, circles instead of boxes, and how the Select pointer looks (arrow, crosshair or dot). Marks can be selected, moved, resized and deleted. Each drawing is saved as a PNG next to the notes.
 - **A real timeline.**
   - Tools: Select <kbd>V</kbd>, Slip <kbd>Y</kbd> (show a different moment of a piece, same length and place), Roll <kbd>T</kbd> (move a cut between two pieces), Blade <kbd>B</kbd>.
   - Split at the playhead: <kbd>⌘B</kbd>. Trim start / trim end to the playhead: <kbd>Q</kbd> / <kbd>W</kbd>. Ripple delete: <kbd>⌫</kbd>.
