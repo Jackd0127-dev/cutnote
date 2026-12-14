@@ -84,7 +84,7 @@
     }
     ss.forEach((s, i) => {
       const bits = [spOf(s) !== 1 && (spOf(s) < 1 ? `slow motion ${spOf(s)}×` : `sped up ${spOf(s)}×`), s.rev && "reversed", s.flipH && "mirrored", s.flipV && "flipped upside down",
-        s.crop && "cropped", s.mute && "audio taken out", s.vol != null && `volume ${Math.round(s.vol * 100)}%`, s.fadeIn > 0 && `fades in ${(+s.fadeIn).toFixed(1)} s`,
+        s.crop && "cropped", s.mute && "audio taken out", s.vol != null && `volume ${Math.round(s.vol * segBaseVol() * 100)}%`, s.fadeIn > 0 && `fades in ${(+s.fadeIn).toFixed(1)} s`,
         s.fadeOut > 0 && `fades out ${(+s.fadeOut).toFixed(1)} s`, s.op != null && `opacity ${Math.round(s.op * 100)}%`, s.tf && `scaled ${Math.round((s.tf.s || 1) * 100)}%${s.tf.dx || s.tf.dy ? " and moved" : ""}`].filter(Boolean);
       if (bits.length) L.push({ ic: spOf(s) !== 1 ? "speed" : "seg", title: `Footage: ${bits[0]}`, sub: `${fmt(s.in)}–${fmt(s.out)}${bits.length > 1 ? " · " + bits.slice(1).join(", ") : ""}`, E: st0[i], bt: s.in, sel: { kind: "seg", i } });
     });
@@ -94,7 +94,7 @@
       if (o.del) { L.push({ ic: k, title: `Removed ${what(c)}`, sub: `Was ${fmt(c.start)}–${fmt(c.end)}`, E: toE(c.start), bt: c.start + Math.min(0.3, (c.end - c.start) / 2), sel: null }); continue; }
       const moved = Math.abs(o.start - c.start) > 1e-3, len = Math.abs(o.dur - (c.end - c.start)) > 1e-3;
       const bits = [+o.sp > 0 && +o.sp !== 1 && `${o.sp}× speed`, o.lane != null && `row ${o.lane + 1} of its track`, o.rev && "reversed", o.flipH && "mirrored", o.flipV && "flipped",
-        o.crop && "cropped", o.vol != null && `volume ${Math.round(o.vol * 100)}%`, o.fadeIn > 0 && `fades in ${(+o.fadeIn).toFixed(1)} s`, o.fadeOut > 0 && `fades out ${(+o.fadeOut).toFixed(1)} s`].filter(Boolean);
+        o.crop && "cropped", o.vol != null && `volume ${Math.round(o.vol * baseVol(c) * 100)}%`, o.fadeIn > 0 && `fades in ${(+o.fadeIn).toFixed(1)} s`, o.fadeOut > 0 && `fades out ${(+o.fadeOut).toFixed(1)} s`].filter(Boolean);
       const title = moved && !len ? `Moved ${what(c)} ${o.start > c.start ? "later" : "earlier"} by ${Math.abs(o.start - c.start).toFixed(2)} s` : len ? `Retimed ${what(c)}` : `${what(c)}: ${bits.shift() || "changed"}`;
       L.push({ ic: k, title, sub: [(moved || len) && `${fmt(c.start)}–${fmt(c.end)} → ${fmt(o.start)}–${fmt(o.start + o.dur)}`, ...bits].filter(Boolean).join(" · "), E, bt: c.start + Math.min(0.3, (c.end - c.start) / 2), at: o.start + Math.min(0.3, o.dur / 2), sel: { kind: "clip", key } });
     }

@@ -145,6 +145,20 @@ function toS(E) {
 function segAtE(E) { let acc = 0; const ss = segs(); for (let i = 0; i < ss.length; i++) { const L = segLen(ss[i]); if (E < acc + L - 1e-6) return i; acc += L; } return ss.length - 1; }
 function seekE(E) { seek(toS(Math.max(0, Math.min(progDur(), E)))); }
 function mainClip() { return S.clips.filter(c => c.type === "video").sort((a, b) => (b.end - b.start) - (a.end - a.start))[0] || null; }
+// the volume a clip was built at (its data-volume, 1 when it has none). An edit keeps a multiple of it ({vol}); the
+// panels and the change list show the real level, so a sound the assistant set to 22% reads 22%, not 100%.
+const baseVol = c => (c && c.vol0 > 0 ? c.vol0 : 1);
+const segBaseVol = () => { if (S.comp && S.comp.kind === "video") return 1; const f = footSound(); return baseVol(f.length ? f[0] : mainClip()); };
+// the footage's sound when the build keeps it apart: a muted face video with its voice on its own audio (id or file name
+// "voice", or data-footage-audio). The Footage panel's volume, fades and mute then play on that audio, so you hear them.
+// An audio with its own volume or fade edit keeps those instead.
+function footSound() {
+  if (!S.comp || S.comp.kind !== "code") return [];
+  const mc = mainClip(), m = mainMedia(); if (!mc || !m || !(m.hasAttribute("muted") || m.defaultMuted)) return [];
+  const eds = (S.ed && S.ed.clips) || {};
+  return S.clips.filter(c => c.fa && !(eds[c.key] && (eds[c.key].vol != null || eds[c.key].fadeIn || eds[c.key].fadeOut)) && c.start < mc.end - 0.5 && c.end > mc.start + 0.5);
+}
+function footSoundEls() { const fr = compFrame(); if (!fr) return []; const els = compEls(fr); return footSound().map(c => els.get(c.key)).filter(Boolean).flatMap(mediaIn); }
 function eff(c) {   // a clip with its edits applied (source time)
   if (c.sfx) return { start: c.sfx.start, end: c.sfx.start + c.sfx.dur, del: false, lane: c.sfx.row || 0, sp: 1 };
   const o = S.ed && S.ed.clips && S.ed.clips[c.key];
@@ -437,7 +451,7 @@ function edSummary() {
     const bits = [s.rev && "play it in reverse (video and audio)", s.flipH && "mirror it left to right", s.flipV && "flip it upside down",
       s.crop && `crop it: ${Math.round(s.crop.l * 100)}% off the left, ${Math.round(s.crop.r * 100)}% off the right, ${Math.round(s.crop.t * 100)}% off the top, ${Math.round(s.crop.b * 100)}% off the bottom (leave the cropped area black, don't zoom)`,
       s.mute && "take its audio out (it now lives on the Audio track, see below)",
-      s.vol != null && `set its volume to ${Math.round(s.vol * 100)}% (${volDb(s.vol)})`,
+      s.vol != null && volLine(s.vol, segBaseVol(), footSound().length ? `set its sound (the ${footSound().map(c => "#" + c.id).join(", ")} audio) to` : "set its volume to"),
       s.fadeIn > 0 && `fade it in from black (picture and sound) over ${(+s.fadeIn).toFixed(2)} s`, s.fadeOut > 0 && `fade it out to black (picture and sound) over ${(+s.fadeOut).toFixed(2)} s`,
       s.op != null && `opacity ${Math.round(s.op * 100)}% over black`,
       s.tf && `scale it to ${Math.round((s.tf.s || 1) * 100)}%${s.tf.dx || s.tf.dy ? ` and move it ${Math.round(s.tf.dx || 0)} px across, ${Math.round(s.tf.dy || 0)} px down` : ""} on the ${S.W}×${S.H} frame (black where it no longer covers)`].filter(Boolean);
@@ -446,7 +460,7 @@ function edSummary() {
   for (const [key, o] of Object.entries((S.ed && S.ed.clips) || {})) {
     const c = S.clips.find(x => x.key === key); if (!c || o.del) continue;
     const bits = [o.rev && "play it in reverse", o.flipH && "mirror it left to right", o.flipV && "flip it upside down", o.crop && `crop ${Math.round(o.crop.l * 100)}% left, ${Math.round(o.crop.r * 100)}% right, ${Math.round(o.crop.t * 100)}% top, ${Math.round(o.crop.b * 100)}% bottom`,
-      o.vol != null && `volume ${Math.round(o.vol * 100)}% (${volDb(o.vol)})`, o.fadeIn > 0 && `fade it in over ${(+o.fadeIn).toFixed(2)} s`, o.fadeOut > 0 && `fade it out over ${(+o.fadeOut).toFixed(2)} s`].filter(Boolean);
+      o.vol != null && volLine(o.vol, baseVol(c), "volume"), o.fadeIn > 0 && `fade it in over ${(+o.fadeIn).toFixed(2)} s`, o.fadeOut > 0 && `fade it out over ${(+o.fadeOut).toFixed(2)} s`].filter(Boolean);
     if (bits.length) out.push(`${c.id} [${c.type === "cap" ? "caption" : c.type === "audio" ? "sound" : c.type === "video" ? "b-roll" : "overlay"}]: ${bits.join("; ")}`);
   }
   for (const it of sfxItems().filter(x => x.kind === "ext")) {
@@ -485,6 +499,8 @@ function edSummary() {
   return out;
 }
 // one music clip, spelled out for whoever bakes it into a build: which file, which part of the track, where, how loud, fades
+// a volume edit for the assistant: the real level (built level × the edit), and what it was built at when that isn't 100%
+const volLine = (m, base, verb) => { const v = m * base; return `${verb} ${Math.round(v * 100)}% (data-volume ${+v.toFixed(3)}, ${volDb(v)})${Math.abs(base - 1) > 1e-3 ? `; it was built at ${Math.round(base * 100)}%` : ""}`; };
 const volDb = v => v > 0 ? (20 * Math.log10(v) >= 0 ? "+" : "") + (20 * Math.log10(v)).toFixed(1) + " dB" : "silent";
 function musicLine(it) {
   const P = toE(it.start), vol = it.vol == null ? 1 : it.vol, off = it.off || 0, end = Math.min(P + it.dur, progDur());
@@ -1054,6 +1070,9 @@ function mainTf(el, t) {
 function mainVol(v) {
   const m = mainMedia(); if (!m) return;
   if (S.comp && S.comp.kind === "video") { const w = Math.min(1, Math.max(0, v)); if (Math.abs(m.volume - w) > 1e-3) m.volume = w; return; }
+  for (const x of [m, ...footSoundEls()]) volOn(x, v);
+}
+function volOn(m, v) {   // v times the level it was built at: data-volume (the composition's player mixes by it) and the element
   if (m._cnV0 === undefined) m._cnV0 = m.getAttribute("data-volume");
   const base = m._cnV0 == null ? 1 : +m._cnV0 || 1;
   if (Math.abs(v - 1) < 1e-3) { if (m._cnV0 == null) m.removeAttribute("data-volume"); else m.setAttribute("data-volume", m._cnV0); m.volume = Math.min(1, base); return; }
@@ -1074,14 +1093,16 @@ function muteMain(on) {
     else if (on && !m.muted) m.muted = true;
     return;
   }
-  if (on) {
-    if (!m._cnMute) m._cnMute = { vol: m.getAttribute("data-volume") };
-    if (m.getAttribute("data-volume") !== "0") m.setAttribute("data-volume", "0");
-    if (m.volume !== 0) m.volume = 0;
-  } else if (m._cnMute) {
-    const v = m._cnMute.vol; m._cnMute = null;
-    if (v == null) m.removeAttribute("data-volume"); else m.setAttribute("data-volume", v);
-    m.volume = Math.min(1, v == null ? 1 : +v || 1);
+  for (const x of [m, ...footSoundEls()]) {
+    if (on) {
+      if (!x._cnMute) x._cnMute = { vol: x.getAttribute("data-volume") };
+      if (x.getAttribute("data-volume") !== "0") x.setAttribute("data-volume", "0");
+      if (x.volume !== 0) x.volume = 0;
+    } else if (x._cnMute) {
+      const v = x._cnMute.vol; x._cnMute = null;
+      if (v == null) x.removeAttribute("data-volume"); else x.setAttribute("data-volume", v);
+      x.volume = Math.min(1, v == null ? 1 : +v || 1);
+    }
   }
 }
 /* The player's clock moves in steps (a few times a second, about once a second in a background tab), while page
