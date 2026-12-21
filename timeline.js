@@ -86,7 +86,7 @@ const TL = {
   tool: "select", wave: store.get("hfr:wave") === "1", snap: store.get("hfr:snap") !== "0", magnet: store.get("hfr:magnet") !== "0", follow: store.get("hfr:follow") !== "0", strip: store.get("hfr:strip") !== "0", ink: store.get("hfr:ink") !== "0", sel: null, drag: null, hist: [], fut: [], playSeg: null,
   h: Math.max(200, Math.min(640, +(store.get("hfr:tlh") || 300))), media: null, img: null, pending: null, lanes: [], geom: null,
 };
-const G = 112, RULER = 24, NOTES_H = 18, CHG_H = 18, PROG_H = 58, WAVE_H = 30, ROW_H = 22, CAP_H = 18, SFX_H = 16, EDGE = 7;
+const G = 112, RULER = 24, NOTES_H = 26, CHG_H = 26, PROG_H = 58, WAVE_H = 30, ROW_H = 22, CAP_H = 18, SFX_H = 16, EDGE = 7;
 const clone = o => JSON.parse(JSON.stringify(o));
 // the AI edits row (changes.js) sits under the Notes row, only on a version that has logged edits
 const chgH = () => (window.Chg && Chg.has() ? CHG_H : 0);
@@ -1415,15 +1415,12 @@ function draw() {
     }
   }
   ctx.restore();
-  // notes
-  for (const n of S.notes) {
-    if (!pinned(n)) continue;
-    const col = n.status === "done" ? css("--done") : css("--" + (n.kind || "fix"));
-    const x = X(toE(n.t)), ny = RULER;
-    if (n.end != null) { ctx.fillStyle = col + "44"; ctx.fillRect(x, ny + 3, X(toE(n.end)) - x, NOTES_H - 6); }
-    notePin(x, ny, col, n.status === "done", S.sel === n.id);
-  }
-  if (window.Chg && chgH()) Chg.paint(h);   // AI edits: their markers, and the picked one's band down every track
+  noteHits = paintMarkers(S.notes.filter(pinned).map(n => ({
+    n, t: n.t, end: n.end, selected: S.sel === n.id,
+    label: n.status === "done" ? "✓ Done" : ({ fix: "Fix", change: "Change", remember: "Remember" }[n.kind] || "Note"),
+    col: n.status === "done" ? TC.done : TC[n.kind] || TC.fix
+  })), RULER);
+  if (window.Chg && chgH()) Chg.paint();
   // drag ghosts: insertion marker for reorder, snap line
   const d = TL.drag;
   if (d && d.kind === "segmove" && d.moved) {
@@ -1476,7 +1473,7 @@ function draw() {
     const ty = hh >= 30 ? y + 15 : y + hh / 2 + 4; ctx.fillText(label, 18, ty);
     if (sub2 && hh >= 30) { ctx.fillStyle = TC.faint; ctx.font = "10px -apple-system, system-ui, sans-serif"; ctx.fillText(sub2, 18, ty + 13); }
   };
-  const noteCount = S.notes.filter(n => S.comp && n.comp === S.comp.id && n.status !== "done").length;
+  const noteCount = S.notes.filter(pinned).length;
   head(RULER + 2, NOTES_H, TC.fix, "Notes" + (noteCount ? " · " + noteCount : ""));
   if (chgH()) head(RULER + NOTES_H + 2, CHG_H - 2, TC.accent, Chg.headLabel());
   lanesClip(0);
@@ -1499,7 +1496,7 @@ function draw() {
   ctx.fillStyle = TC.accent; rr(6, 4, G - 12, RULER - 8, 4); ctx.fill();
   ctx.fillStyle = "#141a00"; ctx.font = "600 10px ui-monospace, SF Mono, Menlo, monospace"; ctx.textAlign = "center"; ctx.fillText(fmt(toE(S.t)), G / 2, RULER - 8); ctx.textAlign = "left";
   if (px >= G) {
-    ctx.strokeStyle = TC.playhead; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px, 6); ctx.lineTo(px, h); ctx.stroke();
+    ctx.strokeStyle = TC.playhead; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px, 6); ctx.lineTo(px, RULER); ctx.moveTo(px, LANES_TOP()); ctx.lineTo(px, h); ctx.stroke();
     ctx.fillStyle = TC.playhead; ctx.beginPath(); ctx.moveTo(px - 6, 2); ctx.lineTo(px + 6, 2); ctx.lineTo(px + 6, 9); ctx.lineTo(px, 14); ctx.lineTo(px - 6, 9); ctx.closePath(); ctx.fill();
   }
 }
@@ -1697,18 +1694,48 @@ function drawFades(it, x0, x1, g) {
   ctx.stroke(); ctx.restore();
 }
 
-/* a note's pin on the Notes row: a round head on a short tail that points at its moment. Done notes are hollow;
-   the picked one gets a ring. */
-function notePin(x, top, col, done, sel) {
-  const r = 5.2, cy = top + 7.5, tip = top + NOTES_H - 1.5;
+// Keep the time ticks exact. Pack neighbouring labels to the right and cycle dense groups on click.
+let noteHits = [];
+function paintMarkers(marks, y) {
+  const hits = [], w = cv.clientWidth;
   ctx.save();
-  ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 3; ctx.shadowOffsetY = 1;
-  ctx.beginPath(); ctx.arc(x, cy, r, Math.PI * 0.82, Math.PI * 2.18); ctx.lineTo(x, tip); ctx.closePath();
-  ctx.fillStyle = col; ctx.fill(); ctx.shadowColor = "transparent";
-  ctx.fillStyle = done ? TC["tl-bg"] : "rgba(255,255,255,.92)";
-  ctx.beginPath(); ctx.arc(x, cy, done ? r - 1.9 : 1.9, 0, 7); ctx.fill();
-  if (sel) { ctx.strokeStyle = TC.playhead; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x, cy, r + 2.2, 0, 7); ctx.stroke(); }
+  ctx.beginPath(); ctx.rect(G, y, w - G, NOTES_H); ctx.clip();
+  ctx.fillStyle = TC["tl-band"]; ctx.fillRect(G, y + 1, w - G, NOTES_H - 2);
+  ctx.font = "600 10px -apple-system, system-ui, sans-serif";
+  for (const m of marks) m.x = X(toE(m.t));
+  for (const m of marks.sort((a, b) => a.x - b.x)) {
+    if (m.selected && m.end != null) {
+      ctx.fillStyle = m.col; ctx.fillRect(m.x, y + 23, X(toE(m.end)) - m.x, 2);
+    }
+    if (m.x < G - 1 || m.x > w) continue;
+    ctx.fillStyle = m.col; ctx.fillRect(m.x, y, 2, 26);
+    const width = Math.max(54, Math.ceil(ctx.measureText(m.label).width) + 14);
+    const prev = hits[hits.length - 1], left = Math.max(G, Math.min(w - width, m.x), prev ? prev.right + 3 : G);
+    if (prev && (left - m.x > 95 || left + width > w)) {
+      prev.items.push(m);
+      continue;
+    }
+    hits.push({ left, right: left + width, items: [m] });
+  }
+  for (const {left, right, items} of hits) {
+    const m = items.find(m => m.selected) || items[0], width = right - left;
+    if (left > m.x + 1) {
+      ctx.fillStyle = m.col; ctx.fillRect(m.x, y + 1, left - m.x + 4, 1);
+    }
+    ctx.fillStyle = TC.panel; rr(left, y + 3, width, 19, 4); ctx.fill();
+    ctx.fillStyle = m.col; ctx.globalAlpha = m.selected ? .32 : .14; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.strokeStyle = m.selected ? TC.ink : m.col; ctx.stroke();
+    ctx.fillStyle = TC.ink;
+    ctx.fillText(items.length > 1 ? items.length + (m.n ? " notes" : " edits") : m.label, left + 7, y + 16, width - 12);
+  }
   ctx.restore();
+  return hits;
+}
+function markerHit(hits, x) {
+  const group = hits.find(h => x >= h.left - 1 && x <= h.right + 1);
+  if (!group) return null;
+  const a = group.items;
+  return a[(a.findIndex(m => m.selected) + 1) % a.length];
 }
 
 /* ---------- pointer ---------- */
@@ -1762,6 +1789,7 @@ function iconAt(x, y) {
 }
 cv.addEventListener("pointerdown", e => {
   if (e.button !== 0) return;
+  cv.focus({ preventScroll: true });
   cv.setPointerCapture(e.pointerId);
   libUnpick();   // anything on the timeline canvas (a clip, a track switch, the ruler) takes over from a Library pick
   const x = e.offsetX, y = e.offsetY, h = hitAt(x, y);
@@ -1769,10 +1797,10 @@ cv.addEventListener("pointerdown", e => {
   if (INK.sel) { INK.sel = null; inkBump(); }
   FE.sel = null;   // clicking the timeline moves the selection there
   if (h.zone === "notes") {
-    const hit = S.notes.filter(pinned).sort((a, b) => Math.abs(X(toE(a.t)) - x) - Math.abs(X(toE(b.t)) - x)).find(n => Math.abs(X(toE(n.t)) - x) < 7);
+    const hit = markerHit(noteHits, x)?.n;
     if (hit) { pickNote(hit); return; }
   }
-  if (h.zone === "chg") { const i = Chg.at(x); if (i != null) Chg.go(i); return; }
+  if (h.zone === "chg") { const i = Chg.at(x); if (i != null) { Chg.go(i); return; } }
   if (TL.tool === "razor" && y >= RULER) {
     const E = h.zone === "clip" && h.c.type === "music" ? snapE(T(x), h.c.key).E : snapE(T(x)).E;
     TL.cutFlash = [{ E, t0: performance.now() }]; bladeShut(1);   // snip
@@ -1824,7 +1852,7 @@ function tlCursor(x, y, h, hc) {
   h = h || hitAt(x, y);
   if (hc === undefined) hc = TL.tool === "roll" ? cutNear(x) : null;
   return x < G ? "default" : TL.tool === "razor" && y >= RULER ? "none"   // the blade draws its own scissors on the cut line
-    : h.zone === "chg" ? (Chg.at(x) != null ? "pointer" : "default")
+    : h.zone === "chg" ? (Chg.at(x) != null ? "pointer" : "col-resize")
     : TL.tool === "roll" && y >= LANES_TOP() ? (hc != null ? "col-resize" : "not-allowed")
     : TL.tool === "slip" && (h.zone === "seg" || (h.zone === "clip" && h.c.sfx)) ? "ew-resize"
     : h.zone === "ruler" ? "col-resize" : h.zone === "notes" ? "pointer"
@@ -1852,6 +1880,10 @@ cv.addEventListener("pointermove", e => {
     let label = x >= G ? fmt(T(x)) : "";
     if (h.zone === "clip") { const ee = eff(h.c); label += "  ·  " + h.c.id + (h.c.text ? ": " + h.c.text : "") + (h.c.sfx ? "  (" + h.c.sfx.dur.toFixed(2) + (h.c.type === "music" ? " s of music, from " + fmt(h.c.sfx.off || 0) + " in the track)" : " s sound)") : "  (" + fmt(ee.start) + "–" + fmt(ee.end) + " source)") + (ee.del ? "  removed" : ""); }
     if (h.zone === "seg") { const s = segs()[h.i]; label += "  ·  footage " + fmt(s.in) + "–" + fmt(s.out) + " (" + segLen(s).toFixed(2) + " s" + (spOf(s) !== 1 ? " at " + spOf(s) + "×" : "") + ")"; }
+    if (h.zone === "notes") {
+      const n = markerHit(noteHits, x)?.n;
+      if (n) label = fmt(n.t) + " · " + (n.status === "done" ? "Done" : n.kind || "Note") + " · " + n.text;
+    }
     if (h.zone === "chg") { const i = Chg.at(x); if (i != null) label = Chg.hoverLabel(i); }
     if (TL.tool === "razor" && TL.snap && x >= G) { const sn = snapE(T(x)); if (sn.s != null) label = fmt(sn.E) + (sn.ph ? "  ·  cuts at the playhead" : "  ·  cuts on the snap line"); }
     hv.textContent = label; hv.style.display = label ? "block" : "none";

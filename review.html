@@ -136,7 +136,7 @@
   .dd-o.act { background: var(--raise); }
 
   /* stage */
-  #stage { position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; min-width: 0; overflow: hidden; padding: 16px; background: var(--stage); }
+  #stage { container-type: inline-size; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; min-width: 0; overflow: hidden; padding: 16px; background: var(--stage); }
   #frame { position: relative; background: var(--frame-bg); border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), var(--shadow); flex: none; }
   #frame > * { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   #frame.pz-anim { transition: width .24s cubic-bezier(.22,1,.36,1), height .24s cubic-bezier(.22,1,.36,1), translate .24s cubic-bezier(.22,1,.36,1); }
@@ -153,17 +153,16 @@
   #chgBar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 21; width: min(760px, calc(100% - 120px)); min-width: min(320px, calc(100% - 24px));
     display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 8px 10px; border-radius: 14px; background: var(--bn-bg); color: var(--bn-ink); border: 1px solid var(--bn-line);
     box-shadow: var(--shadow); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
-    animation: cbIn .34s cubic-bezier(.22,1,.36,1); transition: opacity .3s ease; }
+    overflow: hidden; transition: opacity .3s ease; }
   #chgBar[hidden], #chgPill[hidden] { display: none; }
   #chgBar.quiet { opacity: .38; }
-  @keyframes cbIn { from { opacity: 0; transform: translate(-50%, -10px) scale(.98); } }
-  #chgBar .cb-top { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+
+  #chgBar .cb-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
   #chgBar .cb-ttl { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; font-size: 12.5px; white-space: nowrap; }
   #chgBar .cb-ttl svg, #chgPill svg { width: 13px; height: 13px; color: var(--accent); flex: none; }
   #chgBar .cb-n { color: var(--dim); font-size: 11.5px; }
-  #chgBar .cb-sp { display: none; }
-  #chgBar .cb-kinds { flex: 1 1 auto; display: flex; gap: 4px; flex-wrap: wrap; min-width: 0; padding-top: 1px; }
-  #chgBar .cb-nav { flex: none; display: flex; gap: 2px; }
+  #chgBar .cb-kinds { flex: 1 0 min(260px, 100%); display: flex; gap: 4px; flex-wrap: wrap; min-width: 0; padding-top: 1px; }
+  #chgBar .cb-nav { margin-left: auto; flex: none; display: flex; gap: 2px; }
   #chgBar .cb-k { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--bn-line); background: transparent;
     font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: pointer; color: var(--faint); opacity: .7; transition: opacity .15s, background .15s, color .15s; }
   #chgBar .cb-k.on { color: var(--bn-ink); opacity: 1; background: color-mix(in srgb, var(--bn-ink) 6%, transparent); }
@@ -175,28 +174,25 @@
   #chgBar .cb-ib:hover:not(:disabled) { background: color-mix(in srgb, var(--bn-ink) 9%, transparent); color: var(--bn-ink); }
   #chgBar .cb-ib:disabled { opacity: .35; cursor: default; }
   #chgBar .cb-ib svg { width: 14px; height: 14px; }
-  #chgBar .cb-strip { display: flex; gap: 5px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; padding: 1px 1px 3px; scrollbar-width: thin;
-    --fl: 0px; --fr: 0px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent); }
-  #chgBar .cb-chip { flex: none; scroll-snap-align: center; display: inline-flex; align-items: center; gap: 6px; max-width: 260px; height: 28px; padding: 0 10px 0 8px; border-radius: 9px;
-    border: 1px solid var(--bn-line); background: color-mix(in srgb, var(--bn-ink) 3%, transparent); font-size: 12px; cursor: pointer; transition: background .15s, border-color .15s; }
-  #chgBar .cb-chip:hover { background: color-mix(in srgb, var(--bn-ink) 8%, transparent); }
-  #chgBar .cb-chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-  #chgBar .cb-chip.old:not(.on):not(:hover) { opacity: .5; }
-  #chgBar .cb-rd { flex: none; align-self: center; padding: 0 4px 0 10px; font: 700 9.5px/1 -apple-system, system-ui, sans-serif; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); white-space: nowrap; }
-  #chgBar .cb-rd:first-child { padding-left: 2px; }
-  #chgBar .cb-rd.now { color: var(--accent-text); }
-  #chgBar .cb-t { color: var(--dim); font-size: 11px; flex: none; }
-  #chgBar .cb-w { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #chgBar .cb-empty { font-size: 12px; color: var(--dim); padding: 5px 2px; }
-  #chgBar .cb-det { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12.5px; line-height: 1.45; padding: 2px 2px 0; }
-  #chgBar .cb-det[hidden] { display: none; }
-  #chgBar .cb-dk { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--bn-ink); white-space: nowrap; align-self: center; }
-  #chgBar .cb-dt { color: var(--dim); font-size: 11.5px; white-space: nowrap; }
-  #chgBar .cb-dw { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
-  #chgBar .cb-why { color: var(--dim); }
+  #chgBar #cbHide { display: flex; width: auto; padding: 0 7px; gap: 5px; font-size: 12px; }
+  #chgBar .cb-strip { overflow-y: auto; overscroll-behavior: contain; max-height: min(180px, 24vh); scrollbar-width: thin; border-top: 1px solid var(--bn-line); }
+  #chgBar .cb-chip { display: grid; width: 100%; grid-template-columns: 68px 94px 120px 1fr; align-items: baseline; text-align: left;
+    padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: inherit; font-family: inherit; font-size: 12px; line-height: 1.45; cursor: pointer; }
+  #chgBar .cb-chip:hover { background: color-mix(in srgb, var(--bn-ink) 6%, transparent); }
+  #chgBar .cb-chip.on { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 3px 0 var(--accent); }
+  #chgBar .cb-rd, #chgBar .cb-t, #chgBar .cb-why, #chgBar .cb-empty { color: var(--dim); font-size: 11px; }
+  #chgBar .cb-rd.now { color: var(--accent-text); font-weight: 650; }
+  #chgBar .cb-kind { display: flex; align-items: center; gap: 5px; font-weight: 600; }
+  #chgBar .cb-w { white-space: normal; overflow-wrap: anywhere; }
+  #chgBar .cb-why { display: block; margin-top: 3px; }
+  @container (max-width: 780px) {
+    #chgBar .cb-kinds { order: 3; flex-basis: 100%; }
+    #chgBar .cb-chip { grid-template-columns: auto auto 1fr; gap: 3px 10px; }
+    #chgBar .cb-w { grid-column: 1 / -1; }
+  }
   #chgPill { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 21; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px;
     border-radius: 999px; border: 1px solid var(--bn-line); background: var(--bn-bg); color: var(--bn-ink); box-shadow: var(--shadow-sm); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer;
-    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); animation: cbIn .3s cubic-bezier(.22,1,.36,1); transition: transform .15s; }
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); overflow: hidden; transition: transform .15s; }
   #chgPill:hover { transform: translateX(-50%) scale(1.03); }
   @media (prefers-reduced-motion: reduce) { #chgBar, #chgPill { animation: none; } #banners { transition: none; } }
   /* banners: toast(msg, {kind}) — small notes that slide in at the top of the player, stack, and close by themselves or with × */
@@ -228,7 +224,7 @@
   #frame > #reframe { z-index: 4; pointer-events: none; display: none; }
   #frame > #reframe.show { display: block; }
   #reframe .win { position: absolute; box-shadow: 0 0 0 9999px rgba(0,0,0,.62); outline: 2px dashed rgba(255,255,255,.9); outline-offset: -1px; border-radius: 2px; }
-  #reframe.edit { pointer-events: auto; }
+  #frame > #reframe.edit { pointer-events: auto; }
   #reframe.edit .win { cursor: default; outline-color: var(--accent); }
   #reframe.edit .win:active { cursor: grabbing; }
   #reframe .tag { position: absolute; left: 50%; transform: translateX(-50%); bottom: 10px; display: flex; gap: 6px; align-items: center; white-space: nowrap;
@@ -810,9 +806,9 @@
   <section id="bottom">
     <div id="transport">
       <div class="tp-ctl">
-        <button class="ib icon" id="back" data-tip="Back 0.01 s (←) · ⇧← 0.1 s" aria-label="Back 0.01 seconds"><svg><use href="#i-prev"/></svg></button>
+        <button class="ib icon" id="back" data-tip="Back one frame (←) · ⇧← 0.1 s" aria-label="Back one frame"><svg><use href="#i-prev"/></svg></button>
         <button class="playbtn" id="play" type="button" data-tip="Play (Space)" aria-label="Play"><svg class="pi-play"><use href="#i-play"/></svg><svg class="pi-pause"><use href="#i-pause"/></svg></button>
-        <button class="ib icon" id="fwd" data-tip="Forward 0.01 s (→) · ⇧→ 0.1 s" aria-label="Forward 0.01 seconds"><svg><use href="#i-next"/></svg></button>
+        <button class="ib icon" id="fwd" data-tip="Forward one frame (→) · ⇧→ 0.1 s" aria-label="Forward one frame"><svg><use href="#i-next"/></svg></button>
       </div>
       <div class="tcr" id="tcr" data-tip-always data-tip="Time / length · frame 0"><span class="now" id="tc" data-w>0:00.00</span><span class="sl">/</span><span class="tot" id="tcTot" data-w>0:00.00</span><span class="fr"><span class="lb">Frame</span><span id="tcF" data-w>0</span></span><span class="src" id="tcSrc" hidden><span class="lb">Source</span><span id="tcSrcT" data-w></span></span></div>
       <span id="tlEdits">No timeline edits</span>
@@ -855,7 +851,7 @@
       <button class="ib primary" id="tlExport" data-tip="Export cut (⌘E): save this cut as a new video file next to the original"><svg><use href="#i-export"/></svg>Export cut</button>
     </div>
     <div id="tlgrip" data-tip="Drag to make the timeline taller or shorter"></div>
-    <div id="tlwrap"><canvas id="tl"></canvas><div id="hover"></div></div>
+    <div id="tlwrap"><canvas id="tl" tabindex="-1" aria-label="Timeline"></canvas><div id="hover"></div></div>
   </section>
 </div>
 <div id="help" aria-hidden="true"></div>
@@ -1938,13 +1934,21 @@ function driveStep() {
   if (now - dv.seekAt > 33 && !(S.player.busy && S.player.busy())) { dv.seekAt = now; S.player.seek(S.t); }
 }
 function toggle() { S.playing ? pause() : play(); }
-function seek(t, fine) {   // lands on a whole frame; the arrow keys pass fine, to move in 0.01 s steps
+function seek(t, exact = false) {
   if (typeof TL !== "undefined") TL.playSeg = null;
   t = Math.max(0, Math.min(S.dur || t, t));
-  t = fine ? Math.round(t * 100) / 100 : Math.round(t * FPS) / FPS;
+  if (!exact) t = Math.round(t * FPS) / FPS;
   S.t = t; if (S.player) S.player.seek(t); draw(); tc();
 }
-function step(d) { pause(); seek(toS(Math.max(0, Math.min(progDur(), toE(S.t) + d))), true); }
+function step(d) {
+  pause();
+  // The composition clock quantises seeks to frames. Step on the program grid before mapping cuts.
+  const frame = Math.round(toE(S.t) * FPS) + Math.round(d * FPS);
+  const end = progDur(), E = Math.max(0, Math.min(end, frame / FPS)), v = S.view;
+  if (E < v.start || E > v.start + v.len)
+    v.start = Math.max(0, Math.min(end - v.len, E - v.len / 2));
+  seek(toS(E), true);
+}
 /* ---------- speed: the menu's presets, plus Custom (0.1× to 100×: the slider moves in 0.1 steps, a typed speed can be anything) ---------- */
 const RATES = [0.25, 0.5, 1, 1.5, 2];
 const SP_MIN = 0.1, SP_MAX = 100;
@@ -2006,8 +2010,8 @@ function tc() {
   if (tc.p !== S.playing) { tc.p = S.playing; const p = $("#play"); p.classList.toggle("is-playing", S.playing); p.dataset.tip = S.playing ? "Pause (Space)" : "Play (Space)"; p.setAttribute("aria-label", S.playing ? "Pause" : "Play"); CNTip.refresh(); }
 }
 $("#play").onclick = toggle;
-$("#back").onclick = e => step(e.shiftKey ? -0.1 : -0.01);
-$("#fwd").onclick = e => step(e.shiftKey ? 0.1 : 0.01);
+$("#back").onclick = e => step(e.shiftKey ? -0.1 : -1 / FPS);
+$("#fwd").onclick = e => step(e.shiftKey ? 0.1 : 1 / FPS);
 const DD = {
   comp: Dropdown($("#ddComp"), { onChange: (v, prev) => {
     if (INK.draft.length && !confirm("Discard your unsaved drawing?")) { DD.comp.set(prev); return; }
@@ -2130,8 +2134,8 @@ document.addEventListener("keydown", e => {
   else if (K === "q") tlTrimTo("start");
   else if (K === "w") tlTrimTo("end");
   // moving around
-  else if (k === "ArrowLeft") { e.preventDefault(); step(e.shiftKey ? -0.1 : -0.01); }
-  else if (k === "ArrowRight") { e.preventDefault(); step(e.shiftKey ? 0.1 : 0.01); }
+  else if (k === "ArrowLeft") { e.preventDefault(); step(e.shiftKey ? -0.1 : -1 / FPS); }
+  else if (k === "ArrowRight") { e.preventDefault(); step(e.shiftKey ? 0.1 : 1 / FPS); }
   else if (k === "ArrowUp") { e.preventDefault(); tlJumpEdit(-1); }
   else if (k === "ArrowDown") { e.preventDefault(); tlJumpEdit(1); }
   else if (K === "l") { if (!S.playing) { setRate(1); play(); } else { const nx = RATES.find(x => x > S.rate); if (nx) setRate(nx); } }
@@ -2166,7 +2170,7 @@ document.addEventListener("keydown", e => {
    while the sheet is open the real keys don't edit anything: they press their caps and light up their row. */
 const HELP = [
   [["Playback", [["Play / pause", ["Space"]], ["Play; press again to go faster", ["L"]], ["Stop", ["K"]], ["Back 1 second", ["J"]],
-    ["0.01 s back / forward", ["←", "→"]], ["0.1 s back / forward", ["⇧←", "⇧→"]], ["Previous / next cut", ["↑", "↓"]], ["Start / end", ["Home", "End"]], ["Loop (I–O or the whole video)", ["⌘L"]]]],
+    ["One frame back / forward", ["←", "→"]], ["0.1 s back / forward", ["⇧←", "⇧→"]], ["Previous / next cut", ["↑", "↓"]], ["Start / end", ["Home", "End"]], ["Loop (I–O or the whole video)", ["⌘L"]]]],
    ["Timeline view", [["Zoom in / out", ["=", "−"]], ["Fit the whole video", ["\\", "⇧Z"]], ["Zoom with the mouse", ["⌘", "+ scroll"]], ["Mark in / out", ["I", "O"]], ["Clear in / out", ["X"]]]]],
   [["Editing", [["Blade tool: click to cut", ["B", "C"]], ["Select tool", ["V", "A"]], ["Slip tool", ["Y"]], ["Roll tool: move a cut", ["T"]], ["Split at the playhead", ["⌘B", "⌘K"]],
     ["Delete (closes the gap)", ["⌫"]], ["Trim start to the playhead", ["Q"]], ["Trim end to the playhead", ["W"]], ["Undo / redo", ["⌘Z", "⇧⌘Z"]], ["Copy / cut / paste", ["⌘C", "⌘X", "⌘V"]],
