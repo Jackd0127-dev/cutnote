@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = next((d for d in (os.environ.get("CUTNOTE_LIBRARY"), os.path.join(HERE, "library"),
                         os.path.normpath(os.path.join(HERE, "..", "..", "library"))) if d and os.path.isdir(d)),
            os.path.join(HERE, "library"))
-VERSION = "2.12.3"
+VERSION = "2.12.4"
 # updates: the published version.json on the main branch says what the newest version is and what changed
 REPO = "Jackd0127-dev/cutnote"
 UPDATE_URL = os.environ.get("CUTNOTE_UPDATE_URL", f"https://raw.githubusercontent.com/{REPO}/main/version.json")
@@ -192,7 +192,53 @@ class State:
             rel = os.path.relpath(full, self.video)
             out.append({"id": rel, "label": "Render: " + os.path.relpath(full, exp), "kind": "video", "mtime": os.path.getmtime(full)})
         out.sort(key=lambda c: (c["kind"] != "code", c["id"].replace(os.sep, "/").startswith("Footage/"), not c["label"].startswith("V"), c["label"]))   # raw clips come after the cuts
-        return out
+        return out + ([] if studio else self.drafts(skip - {"Drafts"}))
+
+    def inside(self):
+        """What is in a folder with nothing to play, in a few words: "references (36 images), INFO.md"."""
+        out, kinds = [], ((STILL_EXTS, "image"), (AUDIO_EXTS, "sound"), (VIDEO_EXTS, "video"))
+        try:
+            names = sorted(n for n in os.listdir(self.video) if not n.startswith(".") and n.casefold() not in {k.casefold() for k in PRIVATE_NAMES})
+        except OSError:
+            return ""
+        for n in names[:12]:
+            full, count, seen = os.path.join(self.video, n), {}, 0
+            if not os.path.isdir(full) or os.path.islink(full):
+                out.append(n)
+                continue
+            for root, dirs, files in os.walk(full):
+                dirs[:] = [d for d in dirs if not d.startswith(".") and d.casefold() not in {k.casefold() for k in PRIVATE_NAMES}]
+                for f in files:
+                    if not f.startswith("."):
+                        kind = next((k for exts, k in kinds if f.lower().endswith(exts)), "file")
+                        count[kind] = count.get(kind, 0) + 1
+                        seen += 1
+                if seen > 3000:
+                    break
+            out.append(f"{n} ({', '.join(f'{c} {k}' + ('s' if c != 1 else '') for k, c in count.items()) or 'empty'})")
+        return ", ".join(out) + (f" and {len(names) - 12} more" if len(names) > 12 else "")
+
+    def drafts(self, skip):
+        """The videos in a plain folder's Drafts, after everything else so they never change what opens first. Newest first, Old ones last."""
+        out, top = [], os.path.join(self.video, "Drafts")
+        if os.path.islink(top):
+            return out
+        for root, dirs, files in os.walk(top):
+            dirs[:] = [d for d in dirs if d not in skip and not d.startswith(".") and d.casefold() not in {n.casefold() for n in PRIVATE_NAMES}
+                       and not os.path.islink(os.path.join(root, d))]
+            if root.count(os.sep) - top.count(os.sep) > 2:
+                dirs[:] = []
+            for f in files:
+                full = os.path.join(root, f)
+                if f.startswith(".") or not f.lower().endswith(VIDEO_EXTS):
+                    continue
+                try:
+                    mt = os.path.getmtime(full)
+                except OSError:
+                    continue
+                out.append({"id": os.path.relpath(full, self.video), "label": "Draft: " + os.path.relpath(full, top), "kind": "video", "mtime": mt})
+        old = lambda c: "old" in [x.casefold() for x in c["id"].split(os.sep)[:-1]]
+        return sorted(out, key=lambda c: (old(c), -c["mtime"], c["label"]))
 
     def safe(self, rel):
         rel = (rel or "").lstrip("/")
@@ -1767,8 +1813,9 @@ class H(BaseHTTPRequestHandler):
             w = st.music_wave(q.get("file", [""])[0])
             return self.jsend(w) if w else self.send(404, json.dumps({"error": "not a music file"}), "application/json")
         if path == "/api/info":
+            comps = st.comps()
             return self.jsend({"version": VERSION, "video": os.path.basename(st.video), "name": hub_name(st.video), "project": pid_of(st.video), "edit": st.edit, "notes": st.notes_md,
-                               "comps": st.comps(), "hf": bool(st.hf), "layout": st.layout, "root": st.root})
+                               "comps": comps, "inside": None if comps else st.inside(), "app": os.path.abspath(__file__), "hf": bool(st.hf), "layout": st.layout, "root": st.root})
         if path == "/api/export":
             return self.jsend(st.export_status(q.get("comp", [""])[0]))
         if path == "/api/stat":
