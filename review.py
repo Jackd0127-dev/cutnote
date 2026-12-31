@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = next((d for d in (os.environ.get("CUTNOTE_LIBRARY"), os.path.join(HERE, "library"),
                         os.path.normpath(os.path.join(HERE, "..", "..", "library"))) if d and os.path.isdir(d)),
            os.path.join(HERE, "library"))
-VERSION = "2.7.1"
+VERSION = "2.8.0"
 # updates: the published version.json on the main branch says what the newest version is and what changed
 REPO = "Jackd0127-dev/cutnote"
 UPDATE_URL = os.environ.get("CUTNOTE_UPDATE_URL", f"https://raw.githubusercontent.com/{REPO}/main/version.json")
@@ -1546,7 +1546,9 @@ class H(BaseHTTPRequestHandler):
 # ---------- Cutnote Hub: the projects this computer knows about ----------
 # Kept in ~/.config/cutnote/projects.json: {"projects": [{path, name, added, opened}], "roots": [folders to watch], "hidden": [paths],
 # "newIn": where New project makes folders, "stacks": [{id, name, paths, added}] (groups the person makes by hand: a project
-# sits in at most one stack, and stacks only change what the Hub shows, never the folders)}. Every folder Cutnote opens is added; `review.py --add <folder>` adds one from a
+# sits in at most one stack, and stacks only change what the Hub shows, never the folders). A stack can sit inside another
+# ("parent": its id) and can fill itself from folders on disk ("folders": [paths]): any project under one is in that stack unless
+# someone put it elsewhere, or took it out ("loose": [paths])}. Every folder Cutnote opens is added; `review.py --add <folder>` adds one from a
 # script (an AI making a new video calls it); folders under a watched root that hold a Project/ folder show up by themselves.
 # Renaming only changes the name shown in the Hub: folders on disk are never renamed or moved.
 PROJECTS = os.path.join(os.path.dirname(SETTINGS), "projects.json")
@@ -1572,17 +1574,81 @@ def hub_load():
     d["stacks"] = [k for k in d.get("stacks") or [] if isinstance(k, dict) and k.get("id") and k.get("name")]
     for k in d["stacks"]:
         k["paths"] = [x for x in k.get("paths") or [] if isinstance(x, str)]
+        k["folders"] = [x for x in k.get("folders") or [] if isinstance(x, str)]
+    d["loose"] = [x for x in d.get("loose") or [] if isinstance(x, str)]
     return d
 
 
-def stack_of(d, path):
-    rp = os.path.realpath(path)
-    return next((k for k in d["stacks"] if any(os.path.realpath(x) == rp for x in k["paths"])), None)
+def under(path, folder):
+    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
+
+
+def stack_finder(d):
+    """path -> the stack it's in: the one it was put in by hand, else the one filling itself from the nearest folder above it."""
+    real = os.path.realpath
+    byhand = {}
+    for k in d["stacks"]:
+        for x in k["paths"]:
+            byhand.setdefault(real(x), k)
+    rules = sorted(((real(f), k) for k in d["stacks"] for f in k["folders"]), key=lambda r: -len(r[0]))
+    loose = {real(x) for x in d["loose"]}
+
+    def find(path):
+        rp = real(path)
+        return byhand.get(rp) or (None if rp in loose else next((k for f, k in rules if rp != f and under(rp, f)), None))
+    return find
+
+
+def stack_parent(d, k):
+    """The id of the stack k sits in, or None (also when the saved parent is gone or would make a loop)."""
+    ids = {x["id"]: x for x in d["stacks"]}
+    first, seen, at = k.get("parent"), {k["id"]}, k.get("parent")
+    while at:
+        if at in seen or at not in ids:
+            return None if at in seen or at == first else first
+        seen.add(at)
+        at = ids[at].get("parent")
+    return first or None
+
+
+# ---------- stages ----------
+# Where a video stands, read from the coloured Finder tag on its folder (macOS): "Editing" or a numbered "3 Editing". The tag is the
+# only record, so the Hub always matches Finder. Folders without one simply have no stage.
+STAGES = ("Part filmed", "Filmed", "Editing", "Finished", "Scheduled", "Posted")
+_getxattr = None
+
+
+def finder_tags(path):
+    global _getxattr
+    if sys.platform != "darwin":
+        return []
+    import ctypes, plistlib
+    if _getxattr is None:
+        fn = ctypes.CDLL(None, use_errno=True).getxattr
+        fn.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint32, ctypes.c_int]
+        fn.restype = ctypes.c_ssize_t
+        _getxattr = fn
+    buf = ctypes.create_string_buffer(8192)
+    n = _getxattr(os.fsencode(path), b"com.apple.metadata:_kMDItemUserTags", buf, len(buf), 0, 0)
+    if n <= 0:
+        return []
+    try:
+        got = plistlib.loads(buf.raw[:n])
+    except Exception:
+        return []
+    return [str(t).split("\n")[0] for t in got] if isinstance(got, list) else []
+
+
+def project_stage(path):
+    names = {re.sub(r"^\d+\s+", "", t).casefold() for t in finder_tags(path)}
+    got = [s for s in STAGES if s.casefold() in names]
+    return got[0] if len(got) == 1 else None
 
 
 def stack_put(d, path, sid):
     """Move a project into stack sid (None takes it out of any stack)."""
     rp = os.path.realpath(path)
+    d["loose"] = [x for x in d["loose"] if os.path.realpath(x) != rp]
     for k in d["stacks"]:
         k["paths"] = [x for x in k["paths"] if os.path.realpath(x) != rp]
         if k["id"] == sid:
@@ -1667,23 +1733,28 @@ def hub_add(path, name=None, opened=False, content=None):
         return dict(e)
 
 
-def hub_scan_roots(roots, limit=400):
-    """Folders under the watched roots that look like video projects (they hold a Project/ folder)."""
-    found = []
+def hub_scan_roots(roots, limit=3000, depth=4):
+    """Folders under the watched roots that look like video projects (they hold a Project/ folder, or carry a stage tag)."""
+    found, tagged = [], []
     for r in roots:
         if not os.path.isdir(r):
             continue
         base_depth = r.rstrip(os.sep).count(os.sep)
         for root, dirs, files in os.walk(r):
-            if os.path.isdir(os.path.join(root, "Project")) and root != r:
+            if root != r and os.path.isdir(os.path.join(root, "Project")):
                 found.append(root); dirs[:] = []
                 if len(found) >= limit:
                     return found
                 continue
-            if root.count(os.sep) - base_depth >= 4:
+            if root != r and project_stage(root):
+                tagged.append(root)   # a video without a Project/ folder, unless real projects turn up inside it
+            if root.count(os.sep) - base_depth >= depth:
                 dirs[:] = []
             dirs[:] = [x for x in dirs if not x.startswith(".") and x not in SKIP_DIRS and x not in ("Footage", "Exports", "B-roll", "node_modules")
                        and x.casefold() not in {n.casefold() for n in PRIVATE_NAMES} and not os.path.islink(os.path.join(root, x))]
+    for t in sorted(set(tagged), key=len, reverse=True):
+        if not any(f != t and under(f, t) for f in found):
+            found.append(t)
     return found
 
 
@@ -1858,9 +1929,14 @@ def _hub_list(current):
     seen, out = set(), []
     hidden = {os.path.realpath(h) for h in d["hidden"]}
     entries = list(d["projects"])
-    for p in hub_scan_roots(d["roots"]):
+    listed = {os.path.realpath(e.get("path", "")) for e in entries}
+    stack_at = stack_finder(d)
+    # a stack's own folders are scanned too: they can sit deeper than a watched folder's scan goes
+    scanned = set(hub_scan_roots(d["roots"]) + hub_scan_roots([f for k in d["stacks"] for f in k["folders"]], depth=2))
+    holders = {p for p in scanned if not os.path.isdir(os.path.join(p, "Project")) and any(o != p and under(o, p) for o in scanned)}   # tagged folders full of projects
+    for p in sorted(scanned - holders):
         rp = os.path.realpath(p)
-        if rp not in hidden and not any(os.path.realpath(e.get("path", "")) == rp for e in entries):
+        if rp not in hidden and rp not in listed:
             entries.append({"path": p, "name": os.path.basename(p), "found": True})
     for e in entries:
         rp = os.path.realpath(e.get("path", ""))
@@ -1870,13 +1946,14 @@ def _hub_list(current):
         x = {"id": pid_of(e["path"]), "path": e["path"], "name": e.get("name") or os.path.basename(e["path"]),
              "folder": os.path.basename(e["path"]), "added": e.get("added"), "opened": e.get("opened"), "found": bool(e.get("found")),
              "current": rp == os.path.realpath(current), "content": e.get("content")}
-        k = stack_of(d, e["path"])
+        k = stack_at(e["path"])
         x["stack"] = k["id"] if k else None
+        x["stage"] = project_stage(e["path"])
         x.update(project_info(e["path"]))
         out.append(x)
-    stacks = [{"id": k["id"], "name": k["name"], "added": k.get("added"),
+    stacks = [{"id": k["id"], "name": k["name"], "added": k.get("added"), "parent": stack_parent(d, k), "folders": k["folders"],
                "ids": [x["id"] for x in out if x["stack"] == k["id"]]} for k in d["stacks"]]
-    return {"projects": out, "stacks": stacks, "roots": d["roots"], "newIn": d.get("newIn") or default_new_in(), "platform": sys.platform,
+    return {"projects": out, "stacks": stacks, "stages": list(STAGES), "roots": d["roots"], "newIn": d.get("newIn") or default_new_in(), "platform": sys.platform,
             "contentHome": d.get("contentHome") or CONTENT_HOME}
 
 
@@ -1904,7 +1981,9 @@ def hub_stack(act, body):
                 return 400, {"error": "Use a name without / \\ : * ? \" < > |"}
             if any(k["name"].casefold() == name.casefold() for k in d["stacks"]):
                 return 409, {"error": f"There's already a stack called {name}"}
-            k = {"id": uuid.uuid4().hex[:10], "name": name, "paths": [], "added": datetime.now().isoformat(timespec="seconds")}
+            k = {"id": uuid.uuid4().hex[:10], "name": name, "paths": [], "folders": [], "added": datetime.now().isoformat(timespec="seconds")}
+            if any(o["id"] == str(body.get("parent") or "") for o in d["stacks"]):
+                k["parent"] = str(body["parent"])
             d["stacks"].append(k)
             for pid in body.get("ids") or []:
                 if pid in known:
@@ -1921,7 +2000,31 @@ def hub_stack(act, body):
             if any(o is not k and o["name"].casefold() == name.casefold() for o in d["stacks"]):
                 return 409, {"error": f"There's already a stack called {name}"}
             k["name"] = name
+        elif act == "stackMove":   # into another stack ("" or null: back to the top)
+            to = str(body.get("parent") or "") or None
+            if to and not any(o["id"] == to for o in d["stacks"]):
+                return 404, {"error": "That stack isn't there any more"}
+            was, k["parent"] = k.get("parent"), to
+            if to and stack_parent(d, k) != to:
+                k["parent"] = was
+                return 409, {"error": "A stack can't go inside itself"}
+        elif act in ("stackFollow", "stackUnfollow"):   # fill it from a folder on disk, or stop
+            path = os.path.abspath(os.path.expanduser(str(body.get("path") or "")))
+            if act == "stackFollow" and (not body.get("path") or not os.path.isdir(path) or private_path(path) or private_path(os.path.realpath(path))):
+                return 400, {"error": "That folder doesn't exist"}
+            rp = os.path.realpath(path)
+            for o in d["stacks"]:   # one folder fills one stack
+                if act == "stackFollow" or o is k:
+                    o["folders"] = [f for f in o["folders"] if os.path.realpath(f) != rp]
+            if act == "stackFollow":
+                k["folders"].append(path)
+                if not any(under(rp, os.path.realpath(r)) for r in d["roots"]):
+                    d["roots"].append(path)   # watch it, so new projects there show up
         else:
+            up = stack_parent(d, k)
+            for o in d["stacks"]:   # the stacks inside it move up one
+                if o.get("parent") == k["id"]:
+                    o["parent"] = up
             d["stacks"] = [o for o in d["stacks"] if o is not k]
         hub_save(d)
         return 200, {"ok": True}
@@ -1934,7 +2037,7 @@ def hub_action(body):
         return 200, {"path": p}
     if act in ("addRoot", "removeRoot"):
         path = os.path.abspath(os.path.expanduser(str(body.get("path") or "")))
-        if act == "addRoot" and (not os.path.isdir(path) or private_path(path)):
+        if act == "addRoot" and (not os.path.isdir(path) or private_path(path) or private_path(os.path.realpath(path))):
             return 400, {"error": "That folder doesn't exist"}
         with hub_file_lock():
             d = hub_load()
@@ -1975,7 +2078,7 @@ def hub_action(body):
             d = hub_load(); d["newIn"] = where; hub_save(d)
         e = hub_add(path, name=name)
         return 200, {"id": pid_of(e["path"]), "path": e["path"]}
-    if act in ("stackCreate", "stackRename", "stackDelete"):
+    if act in ("stackCreate", "stackRename", "stackDelete", "stackMove", "stackFollow", "stackUnfollow"):
         return hub_stack(act, body)
     pid = str(body.get("id") or "")
     x = hub_find(pid)
@@ -2007,6 +2110,8 @@ def hub_action(body):
             if sid and not any(k["id"] == sid for k in d["stacks"]):
                 return 404, {"error": "That stack isn't there any more"}
             stack_put(d, x["path"], sid)
+            if not sid and stack_finder(d)(x["path"]):   # its folder would put it straight back
+                d["loose"].append(x["path"])
             hub_save(d)
         return 200, {"ok": True}
     if act == "rename":
