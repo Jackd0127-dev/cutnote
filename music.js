@@ -104,7 +104,7 @@
     load(true);
   };
   MD.refresh = () => load(false);
-  setInterval(() => { if (pane.classList.contains("on") && !document.hidden && !dragging) load(true); }, 4000);
+  setInterval(() => { if (pane.classList.contains("on") && !CLOCK.away() && !dragging) load(true); }, 4000);
   addEventListener("focus", () => { if (pane.classList.contains("on")) load(true); });
 
   function paint() {
@@ -145,7 +145,7 @@
     for (const r of pane.querySelectorAll(".mu-row")) { const p = on.has(fileKey(r.dataset.f)), s = r.querySelector("[data-on]"); if (s) s.hidden = !p; r.classList.toggle("placed", p); }
   }
   // edits, undo / redo and the saved edits arriving after the list all change what's placed: check a few times a second
-  setInterval(() => { if (pane.classList.contains("on")) placedSync(); }, 300);
+  setInterval(() => { if (pane.classList.contains("on") && !CLOCK.away()) placedSync(); }, 300);
 
   /* ---------- waveforms: from the server (ffmpeg), one per file, shared by the list and the timeline ---------- */
   MD.peaksFor = file => {

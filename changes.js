@@ -164,6 +164,7 @@
   // while it plays, the bar goes quiet and follows along: the edit under the playhead lights up
   let lastE = null;
   setInterval(() => {
+    if (CLOCK.away()) return;
     if (bar.hidden) { bar.classList.remove("quiet"); return; }
     bar.classList.toggle("quiet", !!S.playing && !bar.matches(":hover, :focus-within"));
     if (!S.playing) return;

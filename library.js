@@ -292,7 +292,7 @@
       await script("/lib/editor.js");
       VideoLibrary.base = info.base;
       await loadComps(info.components);
-      setInterval(refresh, 5000);
+      setInterval(() => { if (!CLOCK.away()) refresh(); }, 5000);
     })();
     return loading;
   }
@@ -332,6 +332,19 @@
     D.previews.set(host, pv);
     if (!io) io = new IntersectionObserver(es => { es.forEach(e => { e.target._vis = e.isIntersecting; }); playVisible(); });
     io.observe(host); ro.observe(host);
+  }
+  // Each preview is a small animation that has to be built and measured, and there are over a hundred: only the ones near the
+  // screen are built, a few milliseconds' worth per frame, so the tab opens at once and fills in as you scroll
+  let near = null, queue = [], building = 0;
+  function later(host, def, width, aspect) {
+    if (!def) return;
+    if (!near) near = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { near.unobserve(e.target); queue.push(e.target); } if (queue.length && !building) building = requestAnimationFrame(buildSome); }, { rootMargin: "300px 0px" });
+    host._mk = [def, width, aspect]; near.observe(host);
+  }
+  function buildSome() {
+    building = 0; const t0 = performance.now();
+    while (queue.length && performance.now() - t0 < 6) { const h = queue.shift(); if (h.isConnected && !D.previews.has(h)) mkPreview(h, h._mk[0], h.clientWidth || h._mk[1], h._mk[2]); }
+    playVisible(); if (queue.length) building = requestAnimationFrame(buildSome);
   }
   function playVisible() {
     for (const [host, pv] of D.previews) {
@@ -403,8 +416,8 @@
     body.classList.remove("back");
     body.innerHTML = html;
     if (back) { void body.offsetWidth; body.classList.add("back"); body.scrollTop = (D.scroll && D.scroll[kind]) || 0; }
-    body.querySelectorAll(".lp-card .pv").forEach(el => mkPreview(el, VideoLibrary.components[el.closest("[data-id]").dataset.id], el.clientWidth || 160, 4 / 3));
-    body.querySelectorAll(".lp-row .pv").forEach(el => mkPreview(el, VideoLibrary.components[el.closest("[data-id]").dataset.id], el.clientWidth || 330, 2.2));
+    body.querySelectorAll(".lp-card .pv").forEach(el => later(el, VideoLibrary.components[el.closest("[data-id]").dataset.id], 160, 4 / 3));
+    body.querySelectorAll(".lp-row .pv").forEach(el => later(el, VideoLibrary.components[el.closest("[data-id]").dataset.id], 330, 2.2));
     playVisible();
   }
   /* ---------- the settings form: clear sections, a label and a short hint per setting, the fiddly ones under Advanced ---------- */
@@ -980,6 +993,7 @@
     const out = html.join("");
     if (box._html !== out) { box.innerHTML = out; box._html = out; }
   }
+  D.paintFrame = paintFrame;
   D.select = id => { D.selected = id || null; D.pick = !!id; paintFrame(); };
   // select, move (drag it) and resize (drag a corner) a placed component on the video, with the Select tool
   frEl.addEventListener("pointerdown", e => {
@@ -1100,6 +1114,7 @@
   D.sync = sync;
   let lastLane = null;
   setInterval(() => {
+    if (CLOCK.away()) return;
     if (!window.VideoLibrary) { if ((S.notes || []).some(n => n.component)) ensureLoaded(); return; }
     const has = D.hasLane() ? D.laneH() : 0;
     if (has !== lastLane) { lastLane = has; layoutLanes(); draw(); }

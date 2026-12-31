@@ -31,8 +31,8 @@
 
   body.hub-on { overflow: hidden; }
   #hub { position: fixed; inset: 0; z-index: 300; display: flex; flex-direction: column; background: var(--bg); color: var(--ink);
-    opacity: 0; transform: scale(.985); pointer-events: none; visibility: hidden; transition: opacity .22s ease, transform .32s cubic-bezier(.22,1,.36,1), visibility 0s linear .32s; }
-  body.hub-on #hub { opacity: 1; transform: none; pointer-events: auto; visibility: visible; transition-delay: 0s; }
+    opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .16s ease, visibility 0s linear .16s; }
+  body.hub-on #hub { opacity: 1; pointer-events: auto; visibility: visible; transition-delay: 0s; }
   #hub [hidden], .hb-modal [hidden] { display: none !important; }
   #hub .hb-top { flex: none; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
   #hub .hb-brand { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; }
@@ -45,12 +45,12 @@
   .mk-ph { transition: transform .45s cubic-bezier(.22,1,.36,1); }
   .brandBtn:hover .mk-ph, .brandPop button:hover .mk-ph { transform: translateX(-4.5px); }
   /* the Hub mark: a grid of projects with one card lifting out of it. Hover (or opening the Hub) lifts the card and settles the grid */
-  .mk-hub .mk-t, .mk-hub .mk-c { transform-box: fill-box; transform-origin: center; transition: transform .5s cubic-bezier(.22,1,.36,1), opacity .35s ease; }
-  .mk-hub .mk-c { transition: transform .55s cubic-bezier(.34,1.5,.5,1); }
-  :is(button, a, .mk-play):hover .mk-hub .mk-t, .mk-play .mk-hub .mk-t { transform: scale(.84); opacity: .72; }
+  .mk-hub .mk-t, .mk-hub .mk-c { transform-box: fill-box; transform-origin: center; transition: transform .25s ease, opacity .25s ease; }
+  .mk-hub .mk-c { transition: transform .25s ease; }
+  :is(button, a, .mk-play):hover .mk-hub .mk-t, .mk-play .mk-hub .mk-t { transform: scale(.92); opacity: .8; }
   :is(button, a, .mk-play):hover .mk-hub .mk-t:nth-child(2), .mk-play .mk-hub .mk-t:nth-child(2) { transition-delay: .04s; }
   :is(button, a, .mk-play):hover .mk-hub .mk-t:nth-child(3), .mk-play .mk-hub .mk-t:nth-child(3) { transition-delay: .08s; }
-  :is(button, a, .mk-play):hover .mk-hub .mk-c, .mk-play .mk-hub .mk-c { transform: translate(-.7px, -.7px) rotate(-9deg) scale(1.14); }
+  :is(button, a, .mk-play):hover .mk-hub .mk-c, .mk-play .mk-hub .mk-c { transform: translate(-.6px, -.6px) scale(1.06); }
   .brandPop .tile.mk svg { width: 22px; height: 22px; }
   .brandPop .tile.dark.mk { color: var(--accent); } .brandPop .tile.dark { --mk-bg: var(--ink); }
   #hub .hb-brand span { color: var(--dim); font-weight: 600; }
@@ -70,7 +70,7 @@
   .hb-btn.primary:hover { filter: brightness(.97); }
   .hb-btn.ghost { border-color: transparent; color: var(--dim); }
   .hb-btn.ghost:hover { color: var(--ink); background: var(--hover); }
-  #hub .hb-search { position: relative; width: min(320px, 30vw); transition: width .5s cubic-bezier(.22,1,.36,1); } #hub .hb-search:focus-within { width: min(400px, 34vw); }
+  #hub .hb-search { position: relative; width: min(320px, 30vw); }
   #hub .hb-search svg { position: absolute; left: 11px; top: 50%; width: 14px; height: 14px; transform: translateY(-50%); color: var(--faint); pointer-events: none; }
   #hub .hb-search input { width: 100%; height: 34px; padding: 0 12px 0 33px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel-2); color: var(--ink); font-size: 13px; }
   #hub .hb-search input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--panel); }
@@ -87,54 +87,47 @@
   #hub .hb-sort button.on { color: var(--ink); }
   #hub .hb-sort button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   #hub .hb-pill { position: absolute; z-index: 0; left: 0; top: 3px; height: 28px; width: 0; border-radius: 7px; background: var(--panel); box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgba(0,0,0,.12);
-    transition: transform .42s cubic-bezier(.22,1,.36,1), width .42s cubic-bezier(.22,1,.36,1); }
+    transition: transform .24s cubic-bezier(.22,1,.36,1), width .24s cubic-bezier(.22,1,.36,1); }
   #hub .hb-pill.still { transition: none; }
   #hub .hb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px; max-width: 1400px; margin: 0 auto; }
+  /* hover never moves a card or its picture: moving what's under the pointer makes it flicker at the edges, and tilting it blurs
+     the text. Only the edge, a soft shadow and the buttons change, quickly. Cards off screen aren't laid out or painted. */
   .hb-card { position: relative; display: flex; flex-direction: column; border-radius: 16px; background: var(--panel); box-shadow: 0 0 0 1px var(--line); cursor: pointer; text-align: left;
-    transition: box-shadow .45s cubic-bezier(.22,1,.36,1), transform .55s cubic-bezier(.22,1,.36,1), scale .3s cubic-bezier(.22,1,.36,1); }
-  /* hover: a slow lift, a lime neon edge, and the card leans towards the pointer (--rx, --ry are set as it moves) */
-  .hb-card:hover, .hb-card:focus-visible { outline: none; transform: perspective(900px) translateY(-6px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-    box-shadow: 0 0 0 2px var(--accent), 0 0 18px 2px rgba(198,244,50,.55), 0 0 46px 6px rgba(198,244,50,.22), 0 22px 44px rgba(0,0,0,.16); }
+    content-visibility: auto; contain-intrinsic-size: auto 210px auto 372px; transition: box-shadow .14s ease; }
+  .hb-card:hover { box-shadow: 0 0 0 1.5px var(--accent), 0 6px 18px rgba(0,0,0,.09); }
+  .hb-card:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent), 0 6px 18px rgba(0,0,0,.09); }
   .hb-card.cur { box-shadow: 0 0 0 2px var(--accent); }
-  .hb-card.missing:hover { box-shadow: 0 0 0 1.5px var(--line-2), 0 16px 40px rgba(0,0,0,.12); }
+  .hb-card.cur:hover { box-shadow: 0 0 0 2px var(--accent), 0 6px 18px rgba(0,0,0,.09); }
+  .hb-card.missing:hover { box-shadow: 0 0 0 1.5px var(--line-2); }
   .hb-card.missing { opacity: .6; }
   @keyframes hbIn { from { opacity: 0; translate: 0 10px; } }
   .hb-pic { position: relative; aspect-ratio: 4 / 5; border-radius: 16px 16px 0 0; overflow: hidden; background: linear-gradient(150deg, var(--panel-2), var(--raise)); }
-  .hb-pic img { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transform: scale(1.07); transition: opacity .5s ease, transform .8s cubic-bezier(.22,1,.36,1); }
-  .hb-pic img.in { opacity: 1; transform: none; }
-  .hb-card:hover .hb-pic img.in { transform: scale(1.05); }
-  .hb-card.lean, .hb-stack.lean { transition: box-shadow .45s cubic-bezier(.22,1,.36,1), transform .18s ease-out, scale .3s cubic-bezier(.22,1,.36,1); will-change: transform; }
-  .hb-card:active:not(:has(button:active, a:active)), .hb-stack:active:not(:has(button:active)) { scale: .975; }
-  /* a soft light that follows the pointer over a picture or a stack */
-  .hb-glow { position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .35s ease; background: radial-gradient(220px circle at var(--gx, 50%) var(--gy, 50%), rgba(255,255,255,.28), transparent 70%); }
-  .hb-stack > .hb-glow { background: radial-gradient(260px circle at var(--gx, 50%) var(--gy, 50%), rgba(198,244,50,.3), transparent 70%); }
-  .lean > .hb-glow, .lean > .hb-pic > .hb-glow { opacity: 1; }
+  .hb-pic img { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .25s ease; }
+  .hb-pic img.in { opacity: 1; }
   .hb-pic .ph { position: absolute; inset: 0; display: grid; place-items: center; font-size: 46px; font-weight: 800; color: var(--faint); letter-spacing: -.03em; }
   .hb-pic::after { content: ""; position: absolute; z-index: 1; inset: auto 0 0; height: 40%; background: linear-gradient(transparent, rgba(0,0,0,.35)); pointer-events: none; }
   .hb-badge { position: absolute; z-index: 2; top: 10px; left: 10px; height: 22px; padding: 0 9px; border-radius: 11px; display: inline-flex; align-items: center; gap: 5px; font: 700 11px -apple-system, system-ui, sans-serif; }
-  .hb-badge.cur { background: var(--accent); color: var(--accent-ink); }
+  .hb-badge.cur { top: auto; bottom: 10px; background: var(--accent); color: var(--accent-ink); }   /* out of the way of the buttons along the top */
   .hb-badge.miss { background: rgba(20,20,20,.75); color: #fff; }
-  /* the Open button: a neon pill in the middle of the picture */
+  /* the Open button: a lime pill in the middle of the picture */
   .hb-open { position: absolute; z-index: 2; left: 50%; top: 50%; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 112px; height: 40px; padding: 0 20px;
     border-radius: 20px; background: var(--accent); color: #141a00; font: 800 13px -apple-system, system-ui, sans-serif; letter-spacing: .01em; text-align: center; white-space: nowrap; pointer-events: none;
-    box-shadow: 0 0 0 1px rgba(255,255,255,.55) inset, 0 0 22px 3px rgba(198,244,50,.75), 0 0 60px 10px rgba(198,244,50,.3), 0 10px 24px rgba(0,0,0,.3);
-    opacity: 0; transform: translate(-50%, -50%) scale(.86); transition: opacity .3s ease, transform .45s cubic-bezier(.22,1,.36,1); }
+    box-shadow: 0 2px 10px rgba(0,0,0,.22); opacity: 0; transform: translate(-50%, -50%); transition: opacity .14s ease; }
   .hb-open svg { width: 14px; height: 14px; }
   #hub:not(.newtab) .hb-open > span:last-child, #hub.newtab .hb-open > span:first-child { display: none; }
-  .hb-card:hover .hb-open, .hb-card:focus-visible .hb-open { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  .hb-card:hover .hb-open, .hb-card:focus-visible .hb-open { opacity: 1; }
   .hb-card:hover .hb-pic::before { opacity: 1; }
-  .hb-pic::before { content: ""; position: absolute; inset: 0; z-index: 1; background: radial-gradient(60% 50% at 50% 50%, rgba(0,0,0,.28), transparent 75%); opacity: 0; transition: opacity .35s; pointer-events: none; }
+  .hb-pic::before { content: ""; position: absolute; inset: 0; z-index: 1; background: radial-gradient(60% 50% at 50% 50%, rgba(0,0,0,.28), transparent 75%); opacity: 0; transition: opacity .14s; pointer-events: none; }
   .hb-more, .hb-cos { position: absolute; z-index: 3; top: 9px; width: 30px; height: 30px; border-radius: 9px; border: 0; display: grid; place-items: center; background: rgba(255,255,255,.94); color: #111;
-    cursor: pointer; opacity: 0; transform: translateY(-4px); transition: opacity .25s, transform .35s cubic-bezier(.22,1,.36,1), background .15s; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
-  .hb-more { right: 9px; } .hb-cos { right: 45px; transition-delay: .03s; text-decoration: none; }
+    cursor: pointer; opacity: 0; transition: opacity .14s, background .12s, color .12s; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+  .hb-more { right: 9px; } .hb-cos { right: 45px; text-decoration: none; }
   .hb-play { position: absolute; z-index: 3; top: 9px; left: 9px; width: 30px; height: 30px; padding: 0; border-radius: 9px; border: 0; display: grid; place-items: center; background: rgba(255,255,255,.94); color: #111;
-    cursor: pointer; opacity: 0; transform: translateY(-4px); transition: opacity .25s, transform .35s cubic-bezier(.22,1,.36,1), background .15s, scale .15s; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+    cursor: pointer; opacity: 0; transition: opacity .14s, background .12s, color .12s; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
   .hb-play::after { content: ""; position: absolute; inset: -5px; }   /* easier to hit, without covering the picture */
   .hb-play svg { width: 14px; height: 14px; margin-left: 2px; }
-  .hb-play:hover { background: var(--accent); color: var(--accent-ink); } .hb-play:active { scale: .96; }
-  .hb-card:hover .hb-play, .hb-play:focus-visible { opacity: 1; transform: none; }
-  .hb-card .hb-badge.cur { transition: transform .35s cubic-bezier(.22,1,.36,1); } .hb-card:hover .hb-badge.cur, .hb-card:has(.hb-play:focus-visible) .hb-badge.cur { transform: translateX(36px); }
-  @media (hover: none) { .hb-play { opacity: 1; transform: none; } .hb-card .hb-badge.cur { transform: translateX(36px); } }
+  .hb-card:hover .hb-play, .hb-play:focus-visible { opacity: 1; }
+
+  @media (hover: none) { .hb-play, .hb-more, .hb-cos { opacity: 1; } }
   .hb-dlg.pv { width: auto; min-width: min(340px, calc(100vw - 24px)); max-width: min(1080px, calc(100vw - 24px)); padding: 14px; overflow: hidden; }
   .pv .pvtop { padding: 2px 40px 12px 4px; width: 0; min-width: 100%; box-sizing: border-box; } .pv .pvtop h3 { padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .pv .pvtop p { margin: 0; color: var(--dim); font-size: 12.5px; font-variant-numeric: tabular-nums; }
   .pv .pvbox { position: relative; display: grid; place-items: center; min-height: 180px; border-radius: 10px; overflow: hidden; background: #000; }
@@ -142,8 +135,10 @@
   .pv .pvno { position: absolute; inset: 0; display: grid; place-content: center; padding: 20px; text-align: center; color: #fff; font-size: 13px; line-height: 1.45; background: rgba(0,0,0,.72); }
   .pv .pvbar { display: flex; gap: 8px; align-items: center; margin-top: 12px; width: 0; min-width: 100%; } .pv .pvbar select { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--ink); font-family: inherit; font-size: 12.5px; font-weight: 600; }
   .pv .pvbar .hb-btn { flex: none; margin-left: auto; }
-  .hb-more:hover, .hb-cos:hover { background: #fff; }
-  .hb-card:hover .hb-more, .hb-card:hover .hb-cos, .hb-more[aria-expanded="true"], .hb-more[aria-expanded="true"] ~ .hb-cos { opacity: 1; transform: none; }
+  /* the buttons on a card light up under the pointer, and stay lit while their menu is open */
+  .hb-play:hover, .hb-more:hover, .hb-cos:hover, .hb-more[aria-expanded="true"], .hb-play:focus-visible, .hb-more:focus-visible, .hb-cos:focus-visible,
+  #hub .hb-stack .hb-more:hover, #hub .hb-stack .hb-more[aria-expanded="true"], #hub .hb-head .hb-more:hover, #hub .hb-head .hb-more[aria-expanded="true"] { background: var(--accent); color: #141a00; outline: none; }
+  .hb-card:hover .hb-more, .hb-card:hover .hb-cos, .hb-more[aria-expanded="true"], .hb-more:focus-visible, .hb-cos:focus-visible { opacity: 1; }
   .hb-more svg { width: 15px; height: 15px; } .hb-cos svg { width: 17px; height: 17px; }
   .hb-cos.linked::after { content: ""; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 3px; background: #2bd96b; box-shadow: 0 0 0 1.5px #fff; }
   .hb-body { padding: 12px 14px 14px; display: grid; gap: 4px; min-width: 0; }
@@ -153,21 +148,27 @@
   .hb-meta > * { min-width: 0; max-width: 100%; }
   .hb-meta .open { color: var(--warn, #ff9500); font-weight: 600; }
   .hb-path { color: var(--faint); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hb-new { display: grid; place-items: center; align-content: center; gap: 10px; min-height: 260px; border-radius: 16px; border: 1.5px dashed var(--line-2); background: none; color: var(--dim); cursor: pointer; font: 600 13px -apple-system, system-ui, sans-serif; transition: border-color .15s, color .15s, background .15s; }
+  .hb-new { display: grid; place-items: center; align-content: center; gap: 10px; min-height: 260px; border-radius: 16px; border: 1.5px dashed var(--line-2); background: none; color: var(--dim); cursor: pointer; font: 600 13px -apple-system, system-ui, sans-serif; transition: border-color .12s, color .12s, background .12s; }
   .hb-new:hover { border-color: var(--accent); color: var(--ink); background: var(--panel); }
   .hb-new i { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); }
-  .hb-new i svg { width: 20px; height: 20px; transition: rotate .5s cubic-bezier(.34,1.56,.64,1); }
-  .hb-new i { transition: scale .5s cubic-bezier(.34,1.56,.64,1), box-shadow .3s; } .hb-new:hover i { scale: 1.1; box-shadow: 0 0 26px rgba(198,244,50,.6); } .hb-new:hover i svg { rotate: 90deg; }
+  .hb-new i svg { width: 20px; height: 20px; }
+  .hb-new:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .hb-empty { max-width: 460px; margin: 60px auto; text-align: center; color: var(--dim); font-size: 14px; line-height: 1.5; }
   .hb-menu { position: fixed; z-index: 320; min-width: 220px; padding: 6px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line-2); box-shadow: 0 18px 50px rgba(0,0,0,.22);
-    opacity: 0; transform: translateY(-6px) scale(.95); transform-origin: top right; transition: opacity .18s ease, transform .3s cubic-bezier(.22,1,.36,1); }
-  .hb-menu.up { transform-origin: bottom right; transform: translateY(6px) scale(.95); }
-  .hb-menu.on { opacity: 1; transform: none; }
-  .hb-menu > * { opacity: 0; transform: translateY(-3px); transition: opacity .2s ease, transform .3s cubic-bezier(.22,1,.36,1); }
-  .hb-menu.on > * { opacity: 1; transform: none; }
-  ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(i => `.hb-menu.on > :nth-child(${i}) { transition-delay: ${i * 0.022}s; }`).join(" ")}
+    opacity: 0; transform: translateY(-4px); pointer-events: none; transition: opacity .12s ease, transform .14s ease; }
+  .hb-menu.up { transform: translateY(4px); }
+  .hb-menu.on { opacity: 1; transform: none; pointer-events: auto; }
   .hb-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 500 13px -apple-system, system-ui, sans-serif; text-align: left; cursor: pointer; }
-  .hb-menu button:hover { background: var(--raise); }
+  .hb-menu button:hover, .hb-menu button:focus-visible, .hb-menu button[aria-expanded="true"] { background: var(--raise); outline: none; }
+  .hb-menu button > .end { margin-left: auto; width: 12px; height: 12px; transform: rotate(-90deg); }
+  .hb-menu button > .ck { margin-left: auto; color: var(--ink); }
+  /* More opens a second menu beside the first (or on the other side when there's no room) */
+  .hb-more2 { position: relative; }
+  .hb-sub { position: absolute; left: calc(100% + 2px); top: -7px; min-width: 200px; padding: 6px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line-2); box-shadow: 0 18px 50px rgba(0,0,0,.22);
+    opacity: 0; visibility: hidden; transition: opacity .12s ease, visibility 0s linear .12s; }
+  .hb-sub.on { opacity: 1; visibility: visible; transition-delay: 0s; }
+  .hb-sub.left { left: auto; right: calc(100% + 2px); }
+  .hb-sub.under { position: static; min-width: 0; margin: 2px 0 2px 14px; padding: 0; border: 0; box-shadow: none; display: none; } .hb-sub.under.on { display: block; }
   .hb-menu button svg { width: 15px; height: 15px; color: var(--dim); }
   .hb-menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 4px; }
   .hb-menu .danger, .hb-menu .danger svg { color: #e5484d; }
@@ -223,15 +224,13 @@
   #hub .hb-ghost { position: fixed; z-index: 1; overflow: hidden; pointer-events: none; }
   /* stage filter: one chip per stage with how many videos are at it, in the colour of its Finder tag */
   #hub .hb-stw { position: relative; margin: 0 0 22px; } #hub .hb-stw:has([data-stages][hidden]) { display: none; }
-  #hub .hb-stpill { position: absolute; z-index: 1; left: 0; top: 0; height: 32px; border-radius: 16px; background: var(--ink); transition: transform .5s cubic-bezier(.22,1,.36,1), width .5s cubic-bezier(.22,1,.36,1); }
+  #hub .hb-stpill { position: absolute; z-index: 1; left: 0; top: 0; height: 32px; border-radius: 16px; background: var(--ink); transition: transform .26s cubic-bezier(.22,1,.36,1), width .26s cubic-bezier(.22,1,.36,1); }
   #hub .hb-stpill.still { transition: none; }
   #hub .hb-stages { display: flex; flex-wrap: wrap; gap: 8px; }
   #hub .hb-stages[hidden] { display: none; }
   .hb-st { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: var(--panel); color: var(--dim); box-shadow: 0 0 0 1px var(--line);
-    font: 650 12.5px -apple-system, system-ui, sans-serif; cursor: pointer; transition: color .25s, box-shadow .15s, scale .25s cubic-bezier(.22,1,.36,1); }
-  .hb-st:active:not(:disabled), .hb-btn:active, #hub .hb-sort button:active, #hub .hb-backto:active, .hb-more:active { scale: .96; }
-  .hb-btn, .hb-more, #hub .hb-sort button, #hub .hb-backto { transition-property: background, color, border-color, box-shadow, opacity, transform, gap, scale; }
-  .hb-st:hover .hb-dot { scale: 1.3; } .hb-st .hb-dot { transition: scale .35s cubic-bezier(.34,1.56,.64,1); }
+    font: 650 12.5px -apple-system, system-ui, sans-serif; cursor: pointer; transition: color .15s, box-shadow .12s; }
+  .hb-btn { transition: background .12s, color .12s, border-color .12s; }
   .hb-st:hover { color: var(--ink); box-shadow: 0 0 0 1px var(--line-2); }
   .hb-st:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .hb-st.on { z-index: 2; background: none; color: var(--panel); box-shadow: none; position: relative; }
@@ -242,6 +241,12 @@
   .hb-dot[data-st="Finished"] { background: #34c759; } .hb-dot[data-st="Scheduled"] { background: #ff3b30; } .hb-dot[data-st="Posted"] { background: #007aff; }
   .hb-dot.none { background: none; box-shadow: inset 0 0 0 1.5px var(--faint); }
   .hb-stg { display: inline-flex; align-items: center; gap: 5px; color: var(--ink); font-weight: 650; }
+  button.hb-stg { flex: none; height: 24px; margin: -3px -6px -3px -7px; padding: 0 5px 0 7px; border: 0; border-radius: 7px; background: none; font: 650 12px -apple-system, system-ui, sans-serif; cursor: pointer; transition: background .12s; }
+  button.hb-stg:hover, button.hb-stg[aria-expanded="true"] { background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-2); }
+  button.hb-stg:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+  button.hb-stg svg { width: 11px; height: 11px; color: var(--dim); }
+  button.hb-stg.un { color: var(--dim); }
+  .hb-dot { transition: background-color .25s ease; }
   .hb-stack.dragging { opacity: .45; }
   #hub .hb-sec { display: flex; align-items: baseline; gap: 8px; margin: 0 0 12px; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
   #hub .hb-sec span { font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--faint); }
@@ -249,43 +254,37 @@
   .hb-stack { position: relative; display: flex; align-items: center; gap: 18px; min-height: 124px; padding: 16px 18px 16px 16px; border-radius: 18px; cursor: pointer; text-align: left; color: var(--ink);
     background: linear-gradient(120deg, rgba(198,244,50,.16), rgba(198,244,50,.04) 55%, var(--panel) 100%), var(--panel);
     box-shadow: 0 0 0 1.5px rgba(198,244,50,.55), 0 8px 24px rgba(0,0,0,.08);
-    transition: box-shadow .45s cubic-bezier(.22,1,.36,1), transform .5s cubic-bezier(.22,1,.36,1), scale .3s cubic-bezier(.22,1,.36,1); }
-  .hb-stack:hover, .hb-stack:focus-visible, .hb-stack.drop { outline: none; transform: perspective(1100px) translateY(-4px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-    box-shadow: 0 0 0 2px var(--accent), 0 0 18px 2px rgba(198,244,50,.5), 0 0 46px 6px rgba(198,244,50,.2), 0 20px 40px rgba(0,0,0,.14); }
-  .hb-stack.drop { transform: translateY(-4px) scale(1.02); }
+    transition: box-shadow .14s ease; }
+  .hb-stack:hover, .hb-stack:focus-visible, .hb-stack.drop { outline: none; box-shadow: 0 0 0 2px var(--accent), 0 8px 24px rgba(0,0,0,.1); }
+  .hb-stack.drop { background: linear-gradient(120deg, rgba(198,244,50,.34), rgba(198,244,50,.14)), var(--panel); }
   .hb-fan { position: relative; flex: none; width: 112px; height: 92px; }
   .hb-fan i { position: absolute; top: 4px; left: 22px; width: 66px; height: 84px; border-radius: 11px; overflow: hidden; background: linear-gradient(150deg, var(--panel-2), var(--raise));
-    box-shadow: 0 0 0 1px var(--line), 0 6px 14px rgba(0,0,0,.18); transition: transform .5s cubic-bezier(.22,1,.36,1); }
+    box-shadow: 0 0 0 1px var(--line), 0 6px 14px rgba(0,0,0,.18); transition: transform .22s ease; }
   .hb-fan i img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .45s ease; }
   .hb-fan i img.in { opacity: 1; }
-  .hb-fan i { transition-timing-function: cubic-bezier(.34,1.56,.64,1); }
   .hb-stack.drop .hb-fan i:nth-child(1) { transform: rotate(-24deg) translateX(-36px); } .hb-stack.drop .hb-fan i:nth-child(2) { transform: rotate(22deg) translateX(36px); }
   .hb-fan i:nth-child(1) { transform: rotate(-11deg) translateX(-20px); } .hb-fan i:nth-child(2) { transform: rotate(9deg) translateX(20px); } .hb-fan i:nth-child(3) { z-index: 1; }
-  .hb-stack:hover .hb-fan i:nth-child(1) { transform: rotate(-16deg) translateX(-28px) translateY(-2px); }
-  .hb-stack:hover .hb-fan i:nth-child(2) { transform: rotate(14deg) translateX(28px) translateY(-2px); }
-  .hb-stack:hover .hb-fan i:nth-child(3) { transform: translateY(-4px); }
   .hb-fan .none { left: 22px; display: grid; place-items: center; color: var(--faint); box-shadow: 0 0 0 1.5px var(--line-2); background: none; border: 0; }
   .hb-fan .none svg { width: 22px; height: 22px; }
   .hb-stack .tx { flex: 1; min-width: 0; display: grid; gap: 4px; padding-right: 30px; }
   .hb-stack .tx b { font-size: 16px; font-weight: 750; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hb-stack .tx small { color: var(--dim); font-size: 12.5px; }
   .hb-stack .tx em { justify-self: start; margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border-radius: 13px; font: 700 11.5px -apple-system, system-ui, sans-serif; font-style: normal;
-    background: var(--accent); color: var(--accent-ink); opacity: .9; transition: opacity .2s, gap .3s cubic-bezier(.22,1,.36,1); }
+    background: var(--accent); color: var(--accent-ink); }
   .hb-stack .tx em svg { width: 12px; height: 12px; transform: rotate(180deg); }
-  .hb-stack:hover .tx em { opacity: 1; gap: 9px; }
   .hb-stack .hb-more { top: 12px; right: 12px; background: var(--panel); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 2px 8px rgba(0,0,0,.12); }
-  .hb-stack:hover .hb-more { opacity: 1; transform: none; }
-  .hb-card.dragging { opacity: .45; transform: scale(.97); }
+  .hb-stack:hover .hb-more { opacity: 1; }
+  .hb-card.dragging { opacity: .45; }
   .hb-chip { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 18px; height: 18px; padding: 0 7px; border-radius: 9px; background: var(--accent-soft); color: var(--accent-text, var(--ink)); font-size: 11px; font-weight: 700; }
   #hub .hb-backto { display: inline-flex; align-items: center; gap: 6px; height: 30px; margin: 0 0 10px -6px; padding: 0 12px 0 6px; border: 0; border-radius: 15px; background: none; color: var(--dim);
-    font: 650 13px -apple-system, system-ui, sans-serif; cursor: pointer; transition: background .15s, color .15s, gap .3s cubic-bezier(.22,1,.36,1); }
-  #hub .hb-backto:hover { background: var(--accent-soft); color: var(--ink); gap: 3px; }
+    font: 650 13px -apple-system, system-ui, sans-serif; cursor: pointer; transition: background .12s, color .12s; }
+  #hub .hb-backto:hover { background: var(--accent-soft); color: var(--ink); }
   #hub .hb-backto svg { width: 16px; height: 16px; }
   #hub .hb-head .ttl { display: flex; align-items: center; gap: 10px; min-width: 0; }
   #hub .hb-head .ttl .tag { flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 18px rgba(198,244,50,.45); }
   #hub .hb-head .ttl .tag svg { width: 17px; height: 17px; }
   #hub .hb-head h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #hub .hb-head .hb-more { position: static; opacity: 1; transform: none; background: var(--panel); box-shadow: 0 0 0 1px var(--line); color: var(--ink); }
+  #hub .hb-head .hb-more { position: static; opacity: 1; background: var(--panel); box-shadow: 0 0 0 1px var(--line); color: var(--ink); }
   /* the stack sheets: a live preview of the stack card, then a searchable list that scrolls inside the sheet */
   .hb-dlg.ns { width: min(600px, calc(100vw - 24px)); max-height: min(780px, calc(100dvh - 24px)); display: flex; flex-direction: column; overflow: hidden; padding: 22px 22px 18px; }
   .hb-dlg.ns > * { flex: none; }
@@ -360,7 +359,12 @@
   @media (max-width: 720px) { #hub .hb-search { display: none; } #hub .hb-top .lbl { display: none; } #hub .hb-top .hb-btn:not(.primary) { padding: 0 10px; } #hub .hb-stacks { grid-template-columns: 1fr; } }
   @media (max-width: 520px) { #hub .hb-top .lbl2 { display: none; } #hub .hb-top .hb-btn.primary { padding: 0 10px; } #hub .hb-top { gap: 6px; padding-right: 12px; }
     #hub .hb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .hb-open { min-width: 0; padding: 0 16px; } #hub .hb-stack { gap: 12px; } }
-  @media (prefers-reduced-motion: reduce) { #hub, .hb-card, .hb-stack, .hb-view, .hb-dlg, .hb-modal, #hub .hb-pill, .mk-hub .mk-t, .mk-hub .mk-c, .ns-card, .hb-fan i, .ns-ck, .ns-ck svg, .hb-pic img, .hb-fan i img, #hub .hb-stpill, .hb-play, .hb-card .hb-badge.cur, .hb-st, .hb-dot, .hb-new i, .hb-new i svg, .hb-btn, .hb-more, .hb-glow, #hub .hb-search, #hub .hb-top { transition: none !important; animation: none !important; } }`;
+  @media (prefers-reduced-motion: reduce) { #hub, #hub *, .hb-menu, .hb-menu *, .hb-dlg, .hb-dlg *, .hb-modal, .mk-hub .mk-t, .mk-hub .mk-c { transition: none !important; animation: none !important; } }
+  /* the way back from a video to the Hub */
+  #hubBack { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 12px 0 7px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--ink); font: 600 13px -apple-system, system-ui, sans-serif; cursor: pointer; transition: background .12s, border-color .12s; }
+  #hubBack:hover { background: var(--hover); border-color: var(--line-2); } #hubBack:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #hubBack svg { width: 16px; height: 16px; }
+  @media (max-width: 900px) { #hubBack span { display: none; } #hubBack { padding: 0 7px; } }`;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 
   /* the marks: Editor = three clips on a timeline with a playhead; Hub = a grid of projects, one opening */
@@ -408,6 +412,9 @@
   const oldTitle = document.getElementById("title"); if (oldTitle && oldTitle !== title) oldTitle.remove();
   brand.after(title);
   if (!brand.nextElementSibling || !brand.nextElementSibling.matches(".div")) { const dv = document.createElement("span"); dv.className = "div"; dv.setAttribute("aria-hidden", "true"); brand.after(dv); }   // brand | project | version, one divider between each
+  // one click back to the Hub, where you left it
+  const backBtn = document.createElement("button"); backBtn.type = "button"; backBtn.id = "hubBack"; backBtn.innerHTML = `${I.back}<span>Back</span>`;
+  backBtn.dataset.tip = "Back to all your videos in Cutnote Hub"; backBtn.setAttribute("aria-label", "Back to Cutnote Hub"); backBtn.onclick = () => H.show(true); title.before(backBtn);
   // hover reveals the Editor / Hub menu; picking one switches with the Hub's fade
   function brandMenu(el) {
     let t = 0; const btn = el.querySelector(".brandBtn"), set = on => { el.classList.toggle("open", on); btn.setAttribute("aria-expanded", String(on)); };
@@ -457,10 +464,10 @@
   // only what's on screen moves: with hundreds of videos the rest would cost frames nobody sees
   const seen = r => r.width > 0 && r.bottom > -60 && r.top < innerHeight + 60;
   const cardsIn = () => [...hub.querySelectorAll("[data-sgrid] > *, [data-grid] > *")].map(el => ({ el, r: el.getBoundingClientRect() })).filter(x => seen(x.r));
-  // the first look: the heading settles, then the cards are dealt up from below
+  // the first look: the heading settles, then the cards come up behind it
   const staggerIn = () => { if (mo()) return;
-    hub.querySelectorAll(".hb-head, .hb-stw").forEach((el, i) => el.animate([{ opacity: 0, transform: "translateY(18px)", offset: 0 }], { duration: 620, delay: 60 + i * 70, easing: EASE, fill: "backwards" }));
-    cardsIn().slice(0, 28).forEach(({ el }, i) => el.animate([{ opacity: 0, transform: `translateY(64px) rotate(${i % 2 ? 2 : -2}deg) scale(.92)`, offset: 0 }], { duration: 820, delay: 150 + i * 42, easing: EASE, fill: "backwards" })); };
+    hub.querySelectorAll(".hb-head, .hb-stw").forEach((el, i) => el.animate([{ opacity: 0, transform: "translateY(8px)", offset: 0 }], { duration: 260, delay: i * 30, easing: EASE, fill: "backwards" }));
+    cardsIn().slice(0, 28).forEach(({ el }, i) => el.animate([{ opacity: 0, transform: "translateY(16px)", offset: 0 }], { duration: 320, delay: 50 + i * 14, easing: EASE, fill: "backwards" })); };
   // the pictures on screen, up to a limit, with the bar following how many have arrived
   async function picturesIn(ms) {
     const until = performance.now() + ms, ims = cardsIn().flatMap(({ el }) => [...el.querySelectorAll("img")]);
@@ -486,6 +493,11 @@
     const t0 = performance.now(), mine = boot.show("hub", {}, document.documentElement.classList.contains("booting"));
     try { await fill(n, t0, mine); } finally { boot.hide(mine); }   // whatever goes wrong, the loading screen doesn't stay
   }
+  // opening a video reloads the page: the stack, stage and search you were in are kept for this tab, so Back lands there
+  let placed = "";
+  const keepPlace = () => { const v = JSON.stringify({ stack: H.stack, stage: H.stage, q: H.q }); if (v === placed) return; placed = v; try { sessionStorage.setItem("cutnote:hubat", v); } catch {} };
+  const lastPlace = () => { try { const x = JSON.parse(sessionStorage.getItem("cutnote:hubat") || "{}"); H.stack = typeof x.stack === "string" ? x.stack : null; H.stage = typeof x.stage === "string" ? x.stage : ""; H.q = typeof x.q === "string" ? x.q : ""; hub.querySelector("[data-q]").value = H.q; } catch {} };
+  lastPlace();   // before anything can draw the list: hovering Back loads it ahead of the click
   async function fill(n, t0, mine) {
     if (!H.data) {   // the last known list opens the Hub at once; the fresh one lands in place behind it
       boot.set(.2);
@@ -522,21 +534,23 @@
   };
   // warm the list when someone heads for the Hub, so it opens already painted
   const warm = () => { if (!H.data && !loading) load(); };
-  brand.addEventListener("pointerenter", warm); title.addEventListener("pointerenter", warm);
-  let loading = null;
+  brand.addEventListener("pointerenter", warm); backBtn.addEventListener("pointerenter", warm); title.addEventListener("pointerenter", warm);
+  let loading = null; const saving = new Map();
   function load(fresh) {
     if (loading) return fresh ? loading.then(() => load()) : loading;   // fresh: a change was just saved, so read again after any fetch in flight
     loading = (async () => {
       try { H.data = await fetch("/api/hub", { cache: "no-store" }).then(r => r.json()); } catch { hub.querySelector("[data-sub]").textContent = "Couldn't load your projects. Is Cutnote still running? Reload to try again"; return; }
+      for (const [id, s] of saving) { const p = proj(id); if (p) p.stage = s; }   // a stage picked a moment ago wins over a list read before it was saved
       paint();
     })().finally(() => { loading = null; });
     return loading;
   }
+  const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }), DAYY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });   // made once: making one per card was the slowest part of drawing the list
   const ago = iso => {
     if (!iso) return ""; const s = (Date.now() - new Date(iso).getTime()) / 1000;
     if (s < 60) return "just now"; if (s < 3600) return Math.round(s / 60) + " min ago"; if (s < 86400) return Math.round(s / 3600) + " h ago";
     if (s < 86400 * 7) return Math.round(s / 86400) + (Math.round(s / 86400) === 1 ? " day ago" : " days ago");
-    return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: new Date(iso).getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+    const d = new Date(iso); return isNaN(d) ? "" : (d.getFullYear() === new Date().getFullYear() ? DAY : DAYY).format(d);
   };
   // "in Other Videos" style: the folder it sits in, full path on hover
   const where = path => { const parts = path.split(/[\\/]/).filter(Boolean); return parts.length > 1 ? "in " + parts[parts.length - 2] : path; };
@@ -572,30 +586,32 @@
     });
   }
   function sync(box, items, how) {
-    const old = new Map(); for (const c of [...box.children]) { if (c.dataset.k) old.set(c.dataset.k, c); else c.remove(); }
+    const old = new Map(), pool = box._pool || (box._pool = new Map());   // cards a filter took away are kept, pictures and all, so clearing it is instant
+    for (const c of [...box.children]) { if (c.dataset.k) old.set(c.dataset.k, c); else c.remove(); }
     const before = new Map(); if (how.flip || how.exit) old.forEach((c, k) => before.set(k, c.getBoundingClientRect()));
     const act = document.activeElement;
     const next = items.map(([k, html]) => {
-      const o = old.get(k);
+      const o = old.get(k) || pool.get(k); pool.delete(k);
       if (o && o._h === html) { old.delete(k); return o; }
       tpl.innerHTML = html.trim(); const n = tpl.content.firstElementChild; n.dataset.k = k;
       if (o) { morph(o, n); o._h = html; old.delete(k); return o; }
       n._h = html; return n;
     });
-    const gone = []; old.forEach((c, k) => { const r = before.get(k); if (how.exit && r && seen(r) && gone.length < 24) gone.push([c, r]); c.remove(); });
+    const gone = []; old.forEach((c, k) => { const r = before.get(k); if (how.exit && r && seen(r) && gone.length < 24) gone.push([c.cloneNode(true), r]); c.remove(); c.style.visibility = ""; pool.set(k, c); });
+    if (pool.size > 1500) pool.clear();
     if (gone.length) leave(gone);
     next.forEach((n, i) => { if (box.children[i] !== n) box.insertBefore(n, box.children[i] || null); });
     if (act && act !== document.activeElement && act.isConnected) act.focus({ preventScroll: true });
     if (!how.flip && !how.enter) return;
     let fresh = 0;
-    if (how.flip) next.forEach(n => before.has(n.dataset.k) && n.getAnimations().forEach(x => x.id === "flip" && x.cancel()));
+    if (how.flip) next.forEach(n => { if (n._flip) { n._flip.cancel(); n._flip = null; } });
     const far = innerHeight * .7, near = v => Math.round(Math.max(-far, Math.min(far, v)));   // something from far down the page only travels the last stretch
     next.map(n => [n, before.get(n.dataset.k), n.getBoundingClientRect()]).forEach(([n, a, b]) => {   // measure everything, then move it
       if (!seen(b) && !(a && seen(a))) return;
       if (a && how.flip) {
         const dx = Math.round(a.left - b.left), dy = near(a.top - b.top);
-        if (dx || dy) n.animate([{ transform: `translate(${dx}px, ${dy}px)`, offset: 0 }], { id: "flip", duration: 600, easing: EASE });
-      } else if (!a && how.enter) n.animate([{ opacity: 0, transform: "translateY(26px) scale(.94)", offset: 0 }], { duration: 560, delay: how.stagger ? 60 + Math.min(fresh++, 16) * 26 : 0, easing: EASE, fill: "backwards" });
+        if (dx || dy) { const f = n._flip = n.animate([{ transform: `translate(${dx}px, ${dy}px)`, offset: 0 }], { duration: 300, easing: EASE }); f.onfinish = () => { if (n._flip === f) n._flip = null; }; }
+      } else if (!a && how.enter) n.animate([{ opacity: 0, transform: "translateY(10px)", offset: 0 }], { duration: 240, delay: how.stagger ? Math.min(fresh++, 16) * 10 : 0, easing: EASE, fill: "backwards" });
     });
   }
   // a still layer over the list, for things on their way out
@@ -610,15 +626,15 @@
     const w = ghostLayer();
     Promise.allSettled(gone.map(([c, r]) => {
       bare(c); Object.assign(c.style, { position: "absolute", margin: 0, left: r.left - w._r.left + "px", top: r.top - w._r.top + "px", width: r.width + "px", height: r.height + "px" }); w.appendChild(c);
-      return c.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.9)" }], { duration: 200, easing: "ease-out", fill: "forwards" }).finished;
+      return c.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.97)" }], { duration: 140, easing: "ease-out", fill: "forwards" }).finished;
     })).then(() => w.remove());
   }
   // a stack takes something in: its card swells and settles
-  const gulp = el => { if (el && !mo()) el.animate([{ scale: 1 }, { scale: 1.045, offset: .35 }, { scale: 1 }], { duration: 520, easing: "ease-in-out" }); };
+  const gulp = el => { if (el && !mo()) el.animate([{ scale: 1 }, { scale: 1.02, offset: .35 }, { scale: 1 }], { duration: 260, easing: "ease-in-out" }); };
   function flyInto(from, to) {
     if (mo() || !from || !to) return;
     const a = from.getBoundingClientRect(), t = (to.querySelector(".hb-fan") || to).getBoundingClientRect(); if (!seen(a) || !seen(t)) return;
-    const w = ghostLayer(), c = bare(from.cloneNode(true)); c.classList.remove("dragging", "lean"); from.style.visibility = "hidden";
+    const w = ghostLayer(), c = bare(from.cloneNode(true)); c.classList.remove("dragging"); from.style.visibility = "hidden";
     Object.assign(c.style, { position: "absolute", margin: 0, left: a.left - w._r.left + "px", top: a.top - w._r.top + "px", width: a.width + "px", height: a.height + "px" }); w.appendChild(c);
     c.animate([{ transform: "none", opacity: 1 }, { opacity: 1, offset: .7 }, { transform: `translate(${t.left + t.width / 2 - a.left - a.width / 2}px, ${t.top + t.height / 2 - a.top - a.height / 2}px) rotate(-8deg) scale(${Math.min(.4, 70 / a.width)})`, opacity: 0 }], { duration: 460, easing: "cubic-bezier(.5,0,.2,1)", fill: "forwards" })
       .finished.catch(() => {}).then(() => { w.remove(); gulp(to); });
@@ -638,7 +654,7 @@
       if (!move || from == null || from === to) { if (from !== to || !b._run) b.textContent = to; return; }
       const t0 = performance.now(), id = (b._run = {});
       b.style.minWidth = String(Math.max(from, to)).length + "ch";
-      (function step(t) { if (b._run !== id || !b.isConnected) return; const x = Math.min(1, Math.max(0, (t - t0) / 420)), e = 1 - (1 - x) ** 3; b.textContent = Math.round(from + (to - from) * e); if (x < 1) requestAnimationFrame(step); else { b._run = null; b.style.minWidth = ""; stPill(); } })(t0);
+      (function step(t) { if (b._run !== id || !b.isConnected) return; const x = Math.min(1, Math.max(0, (t - t0) / 240)), e = 1 - (1 - x) ** 3; b.textContent = Math.round(from + (to - from) * e); if (x < 1) requestAnimationFrame(step); else { b._run = null; b.style.minWidth = ""; stPill(); } })(t0);
     });
   }
   new ResizeObserver(() => stPill(true)).observe(hub.querySelector("[data-stages]"));
@@ -678,7 +694,7 @@
     const ssec = hub.querySelector("[data-ssec]"), sgrid = hub.querySelector("[data-sgrid]");
     ssec.hidden = sgrid.hidden = !ks.length; ssec.querySelector("span").textContent = ks.length;
     sync(sgrid, ks.map(k => ["s:" + k.id,
-      `<div class="hb-stack" data-s="${esc(k.id)}" role="button" tabindex="0" draggable="true" aria-label="Open the stack ${esc(k.name)}"><i class="hb-glow"></i>${fan(k)}
+      `<div class="hb-stack" data-s="${esc(k.id)}" role="button" tabindex="0" draggable="true" aria-label="Open the stack ${esc(k.name)}">${fan(k)}
         <span class="tx"><b title="${esc(k.name)}">${esc(k.name)}</b><small>${deepIds(k).length ? plural(deepIds(k).length, "project") + (kidsOf(k.id).length ? ` · ${plural(kidsOf(k.id).length, "stack")}` : "") : "Empty: drag projects onto it"}</small><em>Open stack${I.back}</em></span>
         <button type="button" class="hb-more" data-a="smore" data-s="${esc(k.id)}" aria-label="More for ${esc(k.name)}" aria-expanded="false">${I.dots}</button></div>`]), how);
     setH(hub.querySelector("[data-psec]"), ks.length && ps.length ? `<div class="hb-sec">Projects<span>${ps.length}</span></div>` : "");
@@ -688,14 +704,15 @@
       if (p.versions) meta.push(`<span>${p.versions} version${p.versions === 1 ? "" : "s"}</span>`);
       else if (p.videos != null) meta.push(`<span>${p.videos ? `${p.videos} video${p.videos === 1 ? "" : "s"}` : "No footage yet"}</span>`);
       if (p.changed) meta.push(`<span>Edited ${ago(p.changed)}</span>`);
-      if (p.stage) meta.unshift(`<span class="hb-stg"><i class="hb-dot" data-st="${esc(p.stage)}"></i>${esc(p.stage)}</span>`);
+      if (staged && canStage() && p.exists) meta.unshift(`<button type="button" class="hb-stg${p.stage ? "" : " un"}" data-a="setstage" title="Move it to another stage" aria-label="Stage: ${esc(p.stage || "none")}. Change it" aria-haspopup="menu" aria-expanded="false"><i class="hb-dot${p.stage ? "" : " none"}" data-st="${esc(p.stage || NOSTAGE)}"></i>${esc(p.stage || "No stage")}${I.chev}</button>`);
+      else if (p.stage) meta.unshift(`<span class="hb-stg"><i class="hb-dot" data-st="${esc(p.stage)}"></i>${esc(p.stage)}</span>`);
       if (flat && p.stack && p.stack !== H.stack && stackOf(p.stack)) meta.unshift(`<span class="hb-chip" title="In ${esc(trail(stackOf(p.stack)))}">${esc(stackOf(p.stack).name)}</span>`);
       return `<div class="hb-card${p.current ? " cur" : ""}${p.exists ? "" : " missing"}" data-id="${p.id}" role="button" tabindex="0" draggable="true" aria-label="Open ${esc(p.name)}">
-        <div class="hb-pic"><span class="ph">${initial(p)}</span>${p.exists && p.pic !== false ? pic(p) : ""}<i class="hb-glow"></i>
+        <div class="hb-pic"><span class="ph">${initial(p)}</span>${p.exists && p.pic !== false ? pic(p) : ""}
           ${p.current ? `<span class="hb-badge cur">Open now</span>` : p.exists ? "" : `<span class="hb-badge miss">Folder missing</span>`}
           ${p.exists ? `<button type="button" class="hb-play" data-a="play" title="Watch it here" aria-label="Watch ${esc(p.name)}">${I.play}</button>` : ""}
           <button type="button" class="hb-more" data-a="more" aria-label="More for ${esc(p.name)}" aria-expanded="false">${I.dots}</button>
-          <a class="hb-cos${p.content ? " linked" : ""}" data-a="cos" href="${esc(p.content || H.data.contentHome)}" target="_blank" rel="noopener" title="${p.content ? "Open it in Content OS" : "Open Content OS (not linked yet: ⋯ › Link to Content OS)"}" aria-label="${p.content ? "Open in Content OS" : "Open Content OS"}">${I.cos}</a>
+          <a class="hb-cos${p.content ? " linked" : ""}" data-a="cos" href="${esc(p.content || H.data.contentHome)}" target="_blank" rel="noopener" title="${p.content ? "Open it in Content OS" : "Open Content OS (not linked yet: ⋯ › More › Link to Content OS)"}" aria-label="${p.content ? "Open in Content OS" : "Open Content OS"}">${I.cos}</a>
           ${p.exists ? `<span class="hb-open"><span>${p.current ? "Back to it" : "Open"}</span><span>New tab</span></span>` : ""}</div>
         <div class="hb-body"><div class="hb-name" data-name title="${esc(p.name)}">${esc(p.name)}</div><div class="hb-meta">${meta.join("<span>·</span>")}</div><div class="hb-path" title="${esc(p.path)}">${esc(where(p.path))}</div></div></div>`;
     };
@@ -703,9 +720,10 @@
     if (!flat) items.unshift(K ? ["addto", `<button type="button" class="hb-new" data-a="addto"><i>${I.plus}</i>Add projects</button>`] : ["new", `<button type="button" class="hb-new" data-a="new"><i>${I.plus}</i>New project</button>`]);
     if (flat && !ps.length && !ks.length) items.push(["empty", `<div class="hb-empty" style="grid-column:1/-1">${H.stage ? `Nothing ${H.stage === NOSTAGE ? "without a stage" : `at ${esc(H.stage)}`}${H.q ? ` matches "${esc(H.q)}"` : " here"}` : `No projects match "${esc(H.q)}"`}</div>`]);
     sync(grid, items, how);
-    watchCards();
+    keepPlace();
   }
-  hub.querySelector("[data-q]").addEventListener("input", e => { H.q = e.target.value.trim(); paint({ exit: true }); });
+  let typed = 0;
+  hub.querySelector("[data-q]").addEventListener("input", e => { H.q = e.target.value.trim(); clearTimeout(typed); typed = setTimeout(() => paint({ exit: true }), 70); });
   sortEl.addEventListener("click", e => {
     const b = e.target.closest("[data-sort]"); if (!b || b.dataset.sort === H.sort) return;
     H.sort = b.dataset.sort; try { localStorage.setItem("cutnote:hubsort", H.sort); } catch {}
@@ -724,6 +742,7 @@
     const sc = e.target.closest(".hb-stack"); if (sc) return go(sc.dataset.s);
     if (a && a.dataset.a === "tour") { e.preventDefault(); return H.tour(false); }
     if (a && a.dataset.a === "more" && c) { e.stopPropagation(); return menu(a, proj(c.dataset.id)); }
+    if (a && a.dataset.a === "setstage" && c) { e.stopPropagation(); return stageMenu(a, proj(c.dataset.id)); }
     if (a && a.dataset.a === "play" && c) { e.stopPropagation(); return preview(proj(c.dataset.id)); }
     if (a && a.dataset.a === "cos") { e.stopPropagation(); return; }   // the link opens Content OS in a new tab
     if (c && !e.target.closest("[contenteditable=true]")) (e.metaKey || e.ctrlKey ? openTab : open)(proj(c.dataset.id));
@@ -744,7 +763,7 @@
     let w = null, parts = [];
     if (!still) {
       w = ghostLayer();
-      const shown = cardsIn().slice(0, 30), flat = el => { const r = el.getBoundingClientRect(), c = bare(el.cloneNode(true)); c.classList.remove("lean");
+      const shown = cardsIn().slice(0, 30), flat = el => { const r = el.getBoundingClientRect(), c = bare(el.cloneNode(true));
         Object.assign(c.style, { position: "absolute", margin: 0, left: r.left - w._r.left + "px", top: r.top - w._r.top + "px", width: r.width + "px", height: r.height + "px" }); w.appendChild(c); return { c, r }; };
       const rest = [...hub.querySelectorAll(".hb-head, .hb-stw, .hb-sec")].filter(x => seen(x.getBoundingClientRect())).map(flat);
       parts = shown.map(({ el }) => flat(el));
@@ -756,43 +775,19 @@
       const home = into ? null : stackEl(leaving), to = mid(home);
       Promise.allSettled(parts.map(({ c, r }, i) => c.animate(to
         ? [{ transform: "none", opacity: 1 }, { opacity: 1, offset: .6 }, { transform: `translate(${to.x - r.left - r.width / 2}px, ${to.y - r.top - r.height / 2}px) rotate(${i % 2 ? 9 : -9}deg) scale(${Math.min(.5, 66 / r.width)})`, opacity: 0 }]
-        : [{ transform: "none", opacity: 1 }, { transform: "scale(.94)", opacity: 0 }],
-        { duration: to ? 420 : 190, delay: to ? Math.min(i, 12) * 14 : 0, easing: to ? "cubic-bezier(.55,0,.2,1)" : "ease-out", fill: "forwards" }).finished)).then(() => { w.remove(); if (to) gulp(home); });
-      hub.querySelectorAll(".hb-head, .hb-stw, .hb-sec").forEach(el => el.animate([{ opacity: 0, transform: `translateX(${into ? 26 : -26}px)`, offset: 0 }], { duration: 460, delay: 70, easing: EASE, fill: "backwards" }));
+        : [{ transform: "none", opacity: 1 }, { transform: "scale(.98)", opacity: 0 }],
+        { duration: to ? 260 : 130, delay: to ? Math.min(i, 12) * 6 : 0, easing: to ? "cubic-bezier(.55,0,.2,1)" : "ease-out", fill: "forwards" }).finished)).then(() => { w.remove(); if (to) gulp(home); });
+      hub.querySelectorAll(".hb-head, .hb-stw, .hb-sec").forEach(el => el.animate([{ opacity: 0, transform: `translateX(${into ? 12 : -12}px)`, offset: 0 }], { duration: 240, delay: 30, easing: EASE, fill: "backwards" }));
       cardsIn().slice(0, 30).forEach(({ el, r }, i) => el.animate([from
         ? { opacity: 0, transform: `translate(${from.x - r.left - r.width / 2}px, ${from.y - r.top - r.height / 2}px) rotate(${i % 2 ? 11 : -11}deg) scale(${Math.min(.5, 66 / r.width)})`, offset: 0 }
-        : { opacity: 0, transform: "scale(.95)", offset: 0 }, ...(from ? [{ opacity: 1, offset: .25 }] : [])],
-        { duration: from ? 680 : 480, delay: from ? 40 + Math.min(i, 16) * 26 : 140, easing: EASE, fill: "backwards" }));
+        : { opacity: 0, transform: "translateY(8px)", offset: 0 }, ...(from ? [{ opacity: 1, offset: .25 }] : [])],
+        { duration: from ? 360 : 240, delay: from ? 20 + Math.min(i, 16) * 9 : 60, easing: EASE, fill: "backwards" }));
     }
     const f = stackEl(H.leftFrom) || (sid && hub.querySelector(".hb-backto")); if (f) f.focus({ preventScroll: true });
     H.leftFrom = sid;
   }
-  // cards rise in as you scroll down to them, once each
-  const met = new WeakSet(); let scrolled = 0;
-  const watcher = new IntersectionObserver(es => es.forEach(e => {
-    if (!e.isIntersecting) return; watcher.unobserve(e.target); met.add(e.target);
-    if (mo() || performance.now() - scrolled > 250 || e.boundingClientRect.top < innerHeight * .5) return;
-    e.target.animate([{ opacity: 0, transform: "translateY(38px) scale(.965)", offset: 0 }], { duration: 560, easing: EASE });
-  }), { root: mainEl, rootMargin: "0px 0px 50px 0px" });
-  function watchCards() { for (const c of grid.children) if (!met.has(c)) watcher.observe(c); }
-  mainEl.addEventListener("scroll", () => { scrolled = performance.now(); hub.querySelector(".hb-top").classList.toggle("up", mainEl.scrollTop > 6); }, { passive: true });
-  // the card under the pointer leans towards it, with a light that follows
-  let lean = null, leanR = null, leanAt = null;
-  const unlean = () => { if (!lean) return; lean.classList.remove("lean"); lean.style.removeProperty("--rx"); lean.style.removeProperty("--ry"); lean = null; };
-  hub.addEventListener("pointermove", e => {
-    if (e.pointerType !== "mouse" || mo()) return;
-    const c = e.buttons ? null : e.target.closest(".hb-card:not(.missing), .hb-stack");
-    if (!c || c.closest(".hb-ghost") || c.querySelector("[contenteditable=true]")) return unlean();
-    if (c !== lean) { unlean(); lean = c; leanR = c.getBoundingClientRect(); c.classList.add("lean"); }
-    const first = !leanAt; leanAt = e;
-    if (first) requestAnimationFrame(() => {
-      const ev = leanAt; leanAt = null; if (!lean) return;
-      const x = Math.max(0, Math.min(1, (ev.clientX - leanR.left) / leanR.width)), y = Math.max(0, Math.min(1, (ev.clientY - leanR.top) / leanR.height)), k = lean.classList.contains("hb-stack") ? 3 : 7;
-      lean.style.setProperty("--ry", ((x - .5) * k).toFixed(2) + "deg"); lean.style.setProperty("--rx", ((.5 - y) * k).toFixed(2) + "deg");
-      lean.style.setProperty("--gx", (x * 100).toFixed(1) + "%"); lean.style.setProperty("--gy", (y * 100).toFixed(1) + "%");
-    });
-  });
-  hub.addEventListener("pointerleave", unlean); mainEl.addEventListener("scroll", unlean, { passive: true });
+  const topEl = hub.querySelector(".hb-top"); let lifted = false;
+  mainEl.addEventListener("scroll", () => { const up = mainEl.scrollTop > 6; if (up !== lifted) { lifted = up; topEl.classList.toggle("up", up); } }, { passive: true });
   H.openStack = go;
   // drag a project card or another stack onto a stack to put it in
   let dragId = null, dragStack = null;
@@ -842,7 +837,7 @@
     try { w.document.title = p.name; const b = w.document.body; b.style.cssText = `margin:0;height:100vh;display:grid;place-items:center;font:600 14px -apple-system,system-ui,sans-serif;background:${cs.getPropertyValue("--bg")};color:${cs.getPropertyValue("--dim")}`; b.textContent = `Opening ${p.name}…`; } catch {}
     try {
       const { port } = await api({ action: "tab", id: p.id });
-      const x = { theme: ls("theme"), hubsort: ls("hubsort"), hubtour: ls("hubtour"), edtour: ls("edtour"), name: p.name, img: thumb(p) };
+      const x = { hubat: placed, theme: ls("theme"), hubsort: ls("hubsort"), hubtour: ls("hubtour"), edtour: ls("edtour"), name: p.name, img: thumb(p) };
       w.opener = null; w.location.replace(`${location.protocol}//${location.hostname}:${port}/#tab=${encodeURIComponent(JSON.stringify(x))}`);
     } catch (e) { w.close(); say(e.message); }
   }
@@ -863,49 +858,84 @@
     if ((typeof S !== "undefined" && S.player && S.player.ready) || Date.now() - t0 > 6000 || document.querySelector(".hb-modal")) { boot.set(1, "Ready"); setTimeout(() => boot.kind === "project" && boot.hide(), 160); return; }
     setTimeout(wait, 60);
   })(); }
-  let menuEl = null;
-  function closeMenu() {
+  let menuEl = null, menuBtn = null;
+  function closeMenu(refocus) {
     if (!menuEl) return;
-    const m = menuEl; menuEl = null; m.classList.remove("on"); setTimeout(() => m.remove(), 220);
-    hub.querySelectorAll('.hb-more[aria-expanded="true"]').forEach(b => b.setAttribute("aria-expanded", "false"));
+    const m = menuEl, b = menuBtn; menuEl = menuBtn = null; m.classList.remove("on"); setTimeout(() => m.remove(), 160);
+    if (b) { b.setAttribute("aria-expanded", "false"); if (refocus && b.isConnected) b.focus({ preventScroll: true }); }
   }
-  function menu(btn, p) {
-    closeMenu(); if (!p) return;
-    const where = H.data.platform === "darwin" ? "Show in Finder" : H.data.platform === "win32" ? "Show in Explorer" : "Show the folder";
-    menuEl = document.createElement("div"); menuEl.className = "hb-menu"; menuEl.setAttribute("role", "menu");
-    menuEl.innerHTML = `${p.exists ? `<button data-m="open">${I.open}${p.current ? "Back to the editor" : "Open"}</button><button data-m="tab">${I.open}Open in a new tab</button>` : ""}<button data-m="rename">${I.pen}Rename</button>${p.exists ? `<button data-m="reveal">${I.folder}${where}</button>` : ""}
-      <button data-m="cos">${I.link}${p.content ? "Change Content OS link…" : "Link to Content OS…"}</button>
-      <button data-m="stack">${I.stack}${p.stack ? "Move to another stack…" : "Add to a stack…"}</button>${p.stack ? `<button data-m="unstack">${I.back}Take out of the stack</button>` : ""}<hr>
-      <button data-m="remove">${I.minus}Remove from Hub</button>${p.exists && !p.current ? `<button data-m="trash" class="danger">${I.trash}Move to Trash…</button>` : ""}`;
-    document.body.appendChild(menuEl); btn.setAttribute("aria-expanded", "true");
-    const r = btn.getBoundingClientRect(), w = menuEl.offsetWidth, h = menuEl.offsetHeight;
-    menuEl.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px";
+  // a menu under a button: lined up with its right edge (or its left), above it when there's no room below. A second click closes it
+  function popMenu(btn, html, onPick, left) {
+    const again = menuBtn === btn; closeMenu(); if (again) return;
+    const m = menuEl = document.createElement("div"); menuBtn = btn; m.className = "hb-menu"; m.setAttribute("role", "menu"); m.innerHTML = html;
+    m.querySelectorAll("button").forEach(b => { b.type = "button"; if (!b.hasAttribute("role")) b.setAttribute("role", "menuitem"); });
+    document.body.appendChild(m); btn.setAttribute("aria-expanded", "true");
+    const r = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(8, Math.min(innerWidth - w - 8, left ? r.left : r.right - w)) + "px";
     const up = r.bottom + 6 + h > innerHeight - 8;
-    menuEl.style.top = Math.max(8, Math.min(innerHeight - h - 8, up ? r.top - h - 6 : r.bottom + 6)) + "px"; menuEl.classList.toggle("up", up);
-    requestAnimationFrame(() => requestAnimationFrame(() => menuEl && menuEl.classList.add("on")));
-    menuEl.addEventListener("click", async e => {
-      const m = e.target.closest("[data-m]"); if (!m) return; closeMenu();
-      if (m.dataset.m === "open") open(p);
-      else if (m.dataset.m === "tab") openTab(p);
-      else if (m.dataset.m === "rename") rename(p);
-      else if (m.dataset.m === "reveal") api({ action: "reveal", id: p.id }).catch(err => say(err.message));
-      else if (m.dataset.m === "remove") { try { await api({ action: "remove", id: p.id }); say(`Removed "${p.name}" from the Hub. Its folder is untouched.`); load(true); } catch (err) { say(err.message); } }
-      else if (m.dataset.m === "trash") trash(p);
-      else if (m.dataset.m === "cos") linkContent(p);
-      else if (m.dataset.m === "stack") pickStack(p);
-      else if (m.dataset.m === "unstack") moveTo(p, null);
+    m.style.top = Math.max(8, Math.min(innerHeight - h - 8, up ? r.top - h - 6 : r.bottom + 6)) + "px"; m.classList.toggle("up", up);
+    const wrap = m.querySelector(".hb-more2"); if (wrap) subMenu(wrap);
+    requestAnimationFrame(() => m.classList.add("on"));
+    if (btn.matches(":focus-visible")) m.querySelector("button").focus();   // opened with the keyboard: the arrows walk it
+    m.addEventListener("click", e => { const b = e.target.closest("[data-m]"); if (!b) return; closeMenu(); onPick(b.dataset.m); });
+    m.addEventListener("keydown", e => {
+      const box = e.target.closest(".hb-sub") || m, bs = [...box.querySelectorAll("button")].filter(b => (b.closest(".hb-sub") || m) === box), i = bs.indexOf(e.target), k = e.key;
+      const j = k === "ArrowDown" ? (i + 1) % bs.length : k === "ArrowUp" ? (i - 1 + bs.length) % bs.length : k === "Home" ? 0 : k === "End" ? bs.length - 1 : -1;
+      if (j >= 0) bs[j].focus();
+      else if (k === "ArrowRight" && e.target.dataset.sub != null) wrap._open(true, true);
+      else if (k === "ArrowLeft" && box !== m) { wrap._open(false); wrap.firstElementChild.focus(); }
+      else if (k === "Tab") { closeMenu(true); }
+      else return;
+      e.preventDefault(); e.stopPropagation();
     });
   }
-  function popMenu(btn, html, onPick) {
-    closeMenu();
-    menuEl = document.createElement("div"); menuEl.className = "hb-menu"; menuEl.setAttribute("role", "menu"); menuEl.innerHTML = html;
-    document.body.appendChild(menuEl); btn.setAttribute("aria-expanded", "true");
-    const r = btn.getBoundingClientRect(), w = menuEl.offsetWidth, h = menuEl.offsetHeight;
-    menuEl.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px";
-    const up = r.bottom + 6 + h > innerHeight - 8;
-    menuEl.style.top = Math.max(8, Math.min(innerHeight - h - 8, up ? r.top - h - 6 : r.bottom + 6)) + "px"; menuEl.classList.toggle("up", up);
-    requestAnimationFrame(() => requestAnimationFrame(() => menuEl && menuEl.classList.add("on")));
-    menuEl.addEventListener("click", e => { const m = e.target.closest("[data-m]"); if (!m) return; closeMenu(); onPick(m.dataset.m); });
+  // More: its own little menu to the side. Hovering opens it, a click pins it open (and a second click closes it)
+  function subMenu(wrap) {
+    const btn = wrap.firstElementChild, sub = wrap.lastElementChild; let t = 0, pinned = false;
+    wrap._open = (on, focus) => {
+      clearTimeout(t); if (!on) pinned = false;
+      if (on && !sub.classList.contains("on")) {
+        sub.classList.remove("left", "under"); const r = wrap.getBoundingClientRect(), w = sub.offsetWidth;
+        if (r.right + w + 8 > innerWidth) sub.classList.add(r.left - w - 8 > 0 ? "left" : "under");
+        sub.style.top = ""; const b = sub.getBoundingClientRect(); if (!sub.classList.contains("under") && b.bottom > innerHeight - 8) sub.style.top = -7 - (b.bottom - innerHeight + 8) + "px";
+      }
+      sub.classList.toggle("on", on); btn.setAttribute("aria-expanded", String(on)); if (on && focus) sub.querySelector("button").focus();
+    };
+    btn.addEventListener("click", e => { e.stopPropagation(); if (pinned) return wrap._open(false); wrap._open(true, btn.matches(":focus-visible")); pinned = true; });
+    wrap.addEventListener("pointerenter", e => { if (e.pointerType !== "mouse") return; clearTimeout(t); t = setTimeout(() => wrap._open(true), 90); });
+    wrap.addEventListener("pointerleave", e => { if (e.pointerType !== "mouse") return; clearTimeout(t); if (!pinned) t = setTimeout(() => wrap._open(false), 220); });
+  }
+  function menu(btn, p) {
+    if (!p) return;
+    const where = H.data.platform === "darwin" ? "Show in Finder" : H.data.platform === "win32" ? "Show in Explorer" : "Show the folder";
+    popMenu(btn, `<button data-m="rename">${I.pen}Rename</button>${p.exists ? `<button data-m="reveal">${I.folder}${where}</button>` : ""}
+      <div class="hb-more2"><button data-sub aria-haspopup="menu" aria-expanded="false">${I.dots}More${I.chev.replace("<svg", '<svg class="end"')}</button>
+        <div class="hb-sub" role="menu" aria-label="More"><button data-m="stack">${I.stack}Change stack</button><button data-m="cos">${I.link}${p.content ? "Change Content OS link" : "Link to Content OS"}</button></div></div><hr>
+      <button data-m="trash" class="danger">${I.trash}Delete</button>`, m => {
+      if (m === "rename") rename(p);
+      else if (m === "reveal") api({ action: "reveal", id: p.id }).catch(err => say(err.message));
+      else if (m === "trash") trash(p);
+      else if (m === "cos") linkContent(p);
+      else if (m === "stack") pickStack(p);
+    });
+  }
+  // the stage on a card is a menu too: pick another and the card moves there. The server puts the matching Finder tag on its folder
+  const canStage = () => H.data.platform === "darwin";
+  function stageMenu(btn, p) {
+    if (!p) return;
+    popMenu(btn, (H.data.stages || []).map(s => `<button data-m="${esc(s)}" role="menuitemradio" aria-checked="${p.stage === s}"><i class="hb-dot" data-st="${esc(s)}"></i>${esc(s)}${p.stage === s ? I.check : ""}</button>`).join(""), s => setStage(p.id, s), true);
+  }
+  const stageLine = new Map();   // project id -> its last save and the stage its folder really has: picks are saved in the order they were made
+  function setStage(id, s) {
+    const p = proj(id); if (!p || p.stage === s) return;
+    const line = stageLine.get(id) || { real: p.stage, last: Promise.resolve() }; stageLine.set(id, line);
+    p.stage = s; saving.set(id, s); paint({ exit: true });
+    line.last = line.last.then(async () => {
+      if (saving.get(id) !== s) return;   // another stage was picked while this one waited its turn
+      try { await api({ action: "stage", id, stage: s }); line.real = s; if (saving.get(id) === s) await load(true); }
+      catch (e) { if (saving.get(id) === s) { saving.delete(id); const q = proj(id); if (q) q.stage = line.real; paint({ exit: true }); } say(e.message); }
+      if (saving.get(id) === s) { saving.delete(id); stageLine.delete(id); }
+    });
   }
   function stackMenu(btn, k) {
     if (!k) return;
@@ -1036,13 +1066,14 @@
     const no = sk ? deep(sk) : [], here = sk ? sk.parent : p.stack, nm = (sk || p).name;
     const ks = (H.data.stacks || []).filter(k => !no.includes(k)).sort((a, b) => trail(a).localeCompare(trail(b), undefined, { numeric: true }));
     const face = k => { const f = deepIds(k).map(proj).find(x => x && x.exists); return f ? `<span class="ns-th stk"><img alt="" loading="lazy" src="${thumb(f)}" onerror="this.remove()"><em>${I.stack}</em></span>` : `<span class="ns-th lime">${I.stack}</span>`; };
-    const d = modal(`<div class="hb-hd"><i>${I.stack}</i><div><h3>${sk ? "Move into a stack" : here ? "Move to another stack" : "Add to a stack"}</h3><p>“${esc(nm)}”. Only the Hub changes: folders stay where they are.</p></div></div>
+    const d = modal(`<div class="hb-hd"><i>${I.stack}</i><div><h3>${sk ? "Move into a stack" : here ? "Change stack" : "Add to a stack"}</h3><p>“${esc(nm)}”. Only the Hub changes: folders stay where they are.</p></div></div>
       <div class="ns-list ns-one" role="listbox" aria-label="Stacks">${ks.map(k => `<div class="ns-row" role="option" tabindex="-1" data-k="${esc(k.id)}" aria-selected="${here === k.id}">${face(k)}
           <span class="ns-tx"><b title="${esc(k.name)}">${esc(k.name)}</b><small>${k.parent && stackOf(k.parent) ? `in ${esc(trail(stackOf(k.parent)))} · ` : ""}${deepIds(k).length ? plural(deepIds(k).length, "project") : "Empty"}</small></span>${here === k.id ? `<span class="ns-chip on"><span>Here now</span></span>` : `<span class="ns-go-ic">${I.back}</span>`}</div>`).join("")}
+        ${!sk && here ? `<div class="ns-row" role="option" tabindex="-1" data-k="-" aria-selected="false"><span class="ns-th add">${I.minus}</span><span class="ns-tx"><b>No stack</b><small>Take it out and keep it in All projects</small></span><span class="ns-go-ic">${I.back}</span></div>` : ""}
         ${sk ? "" : `<div class="ns-row" role="option" tabindex="-1" data-k="" aria-selected="false"><span class="ns-th add">${I.plus}</span><span class="ns-tx"><b>New stack…</b><small>Name it and put this project in it</small></span><span class="ns-go-ic">${I.back}</span></div>`}</div>
       <div class="hb-acts"><button type="button" class="hb-btn ghost" data-x>Cancel</button></div>`, "ns one");
     const list = d.el.querySelector(".ns-list");
-    const pick = b => { d.close(); if (sk) return moveStack(sk, stackOf(b.dataset.k)); b.dataset.k ? moveTo(p, stackOf(b.dataset.k)) : newStack(p); };
+    const pick = b => { d.close(); if (sk) return moveStack(sk, stackOf(b.dataset.k)); if (b.dataset.k === "-") return moveTo(p, null); b.dataset.k ? moveTo(p, stackOf(b.dataset.k)) : newStack(p); };
     const R = rover(list, { enter: pick, space: pick });
     list.addEventListener("click", e => { const b = e.target.closest(".ns-row"); if (b) pick(b); });
     d.el.querySelector("[data-x]").onclick = d.close;
@@ -1064,7 +1095,7 @@
     d.el.querySelector("[data-x]").onclick = d.close;
     d.el.querySelector("[data-go]").onclick = async () => { try { await api({ action: "stackDelete", stack: k.id }); d.close(); say("Deleted the stack. Its projects are still in the Hub."); if (H.stack === k.id) go(upId()); await load(true); } catch (e) { say(e.message); } };
   }
-  document.addEventListener("pointerdown", e => { if (menuEl && !menuEl.contains(e.target) && !e.target.closest(".hb-more")) closeMenu(); });
+  document.addEventListener("pointerdown", e => { if (menuEl && !menuEl.contains(e.target) && !(menuBtn && menuBtn.contains(e.target))) closeMenu(); });
   function rename(p) {
     const el = grid.querySelector(`.hb-card[data-id="${p.id}"] [data-name]`); if (!el) return;
     el.contentEditable = "true"; el.focus(); const cardEl = el.closest(".hb-card"); if (cardEl) cardEl.draggable = false;
@@ -1136,12 +1167,12 @@
     const rm = d.el.querySelector("[data-rm]"); if (rm) rm.onclick = () => save("");
   }
   function trash(p) {
-    const d = modal(`<h3>Delete "${esc(p.name)}"?</h3><p>Move its folder to the Trash, or just take it off this list. Trashed folders can be put back from the Trash.</p>
+    const d = modal(`<h3>Delete "${esc(p.name)}"?</h3><p>${!p.exists ? "Its folder is missing, so this only takes it off the list." : p.current ? "It's open right now, so it can only be taken off this list. To move its folder to the Trash, open another video first." : "Move its folder to the Trash, or just take it off this list. Trashed folders can be put back from the Trash."}</p>
       <div class="hb-where"><span title="${esc(p.path)}">${esc(p.path)}</span></div>
-      <div class="hb-acts"><button type="button" class="hb-btn ghost" data-x>Cancel</button><button type="button" class="hb-btn" data-r>Remove from Hub only</button><button type="button" class="hb-btn danger" data-t>${I.trash}Move folder to Trash</button></div>`);
+      <div class="hb-acts"><button type="button" class="hb-btn ghost" data-x>Cancel</button><button type="button" class="hb-btn" data-r>Remove from Hub only</button>${p.exists && !p.current ? `<button type="button" class="hb-btn danger" data-t>${I.trash}Move folder to Trash</button>` : ""}</div>`);
     d.el.querySelector("[data-x]").onclick = d.close;
     d.el.querySelector("[data-r]").onclick = async () => { try { await api({ action: "remove", id: p.id }); d.close(); say("Removed from the Hub. Its folder is untouched."); load(true); } catch (e) { say(e.message); } };
-    d.el.querySelector("[data-t]").onclick = async ev => { ev.target.disabled = true; try { await api({ action: "trash", id: p.id }); d.close(); say(`"${p.name}" moved to the Trash`); load(true); } catch (e) { ev.target.disabled = false; say(e.message); } };
+    const tb = d.el.querySelector("[data-t]"); if (tb) tb.onclick = async ev => { ev.target.disabled = true; try { await api({ action: "trash", id: p.id }); d.close(); say(`"${p.name}" moved to the Trash`); load(true); } catch (e) { ev.target.disabled = false; say(e.message); } };
   }
   async function pick(prompt) { try { return (await api({ action: "pick", prompt })).path; } catch { return null; } }
   function newProject() {
@@ -1239,7 +1270,7 @@
       steps: ["If it's on an external drive, check it's plugged in and awake.", "Very large or long videos can take a moment: give it a few seconds more.", "Reload the page, or try another version from the menu at the top.", "Paste the prompt below into Claude to find out why."],
       prompt: `Cutnote opened my project at "${x.path}" but the video never finishes loading. Please check the files are all there and readable, that the version I'm opening isn't broken or huge, and that Cutnote's server is running without errors. Tell me what's wrong and fix it if you can, without deleting anything.` }),
     missing: (x) => ({ t: "That project's folder is missing", what: `Cutnote can't find “${x.name || "this project"}” where it was.`,
-      steps: ["If it's on an external drive, plug it in and try again.", "If you moved the folder, open it from its new place, or ask Claude to find it.", "If it's gone for good, remove it from the Hub with ⋯ › Remove from Hub."],
+      steps: ["If it's on an external drive, plug it in and try again.", "If you moved the folder, open it from its new place, or ask Claude to find it.", "If it's gone for good, remove it from the Hub with ⋯ › Delete."],
       prompt: `My Cutnote project "${x.name || ""}" used to be at "${x.path}" and Cutnote can't find it now. Please search my drives for that folder (it may have been moved or renamed), tell me where it is, and add it back to Cutnote Hub with: python3 review.py --add "<the folder>" "${x.name || ""}". Don't move or delete anything.` }),
   };
   let probOpen = false;
@@ -1311,7 +1342,7 @@
   const STEPS = [
     { ic: LOGO_HUB, k: "Cutnote Hub", t: "All your projects in one place", p: "Every video project on this computer lives here. Take a 20-second look round, or skip and explore.", next: "Show me round", lime: true },
     { el: firstCard, r: 22, k: "Projects", t: "Open any project", p: "Each card shows a frame from the footage, its open notes and when you last edited it. Click one and the editor switches to it." },
-    { el: () => { const c = firstCard(); return c && c.querySelector(".hb-more"); }, pad: 6, k: "More", t: "Rename, find or tidy up", p: "Rename it (only the name here changes, never the folder), show it in your file manager, take it off the list or move it to the Trash." },
+    { el: () => { const c = firstCard(); return c && c.querySelector(".hb-more"); }, pad: 6, k: "More", t: "Rename, find or tidy up", p: "Rename it (only the name here changes, never the folder), show it in your file manager, change its stack under More, or delete it: off this list, or into the Trash." },
     { el: () => hub.querySelector('.hb-top [data-a="new"]'), pad: 6, k: "New project", t: "Start a new video", p: "Name it and drop in your footage. Cutnote makes the folder, copies the footage in and opens it." },
     { el: () => hub.querySelector('[data-a="roots"]'), pad: 6, k: "Folders", t: "Projects find their own way here", p: "Point the Hub at the folders you keep videos in and new projects show up by themselves, including ones your AI assistant makes." },
     { el: () => hub.querySelector('[data-a="newstack"]'), pad: 6, k: "Stacks", t: "Group projects into stacks", p: "Make a stack for a series or a client and drag projects onto it, or let it fill itself from a folder. Stacks can go inside stacks. Folders on disk never move." },
@@ -1469,7 +1500,7 @@
     if (e.key === "Escape" && boot.kind === "hub") { e.preventDefault(); e.stopImmediatePropagation(); H.show(false); return; }   // changed your mind while it loads
     if (!document.body.classList.contains("hub-on")) return;
     if (document.querySelector(".hb-modal:not(.out)")) return;   // a sheet is open: it has the keys
-    if (e.key === "Escape" && menuEl) { e.preventDefault(); closeMenu(); return; }
+    if (e.key === "Escape" && menuEl) { e.preventDefault(); closeMenu(true); return; }
     if (e.key === "Escape" && !menuEl && !(e.target.closest && e.target.closest("[contenteditable=true]"))) { e.preventDefault(); if (H.stage) { H.stage = ""; mainEl.scrollTop = 0; paint({ exit: true, stagger: true }); } else if (H.stack) go(upId()); else H.show(false); }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") { e.preventDefault(); hub.querySelector("[data-q]").focus(); }
   }, true);

@@ -160,7 +160,7 @@
     const r = (BLUR_SIGMA * W / 1080).toFixed(1);
     return `<div class="bz draft${d.shape === "circle" ? " round" : ""}" style="left:${px(x)};top:${px(y)};width:${px(w)};height:${px(h)};backdrop-filter:blur(${r}px);-webkit-backdrop-filter:blur(${r}px)"></div>`;
   }
-  (function loop() { try { render(); } catch {} requestAnimationFrame(loop); })();
+  CLOCK.on(() => { try { render(); } catch {} });
 
   /* ----- making one ----- */
   function freeRow(P, dur) {

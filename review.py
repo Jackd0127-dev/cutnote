@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = next((d for d in (os.environ.get("CUTNOTE_LIBRARY"), os.path.join(HERE, "library"),
                         os.path.normpath(os.path.join(HERE, "..", "..", "library"))) if d and os.path.isdir(d)),
            os.path.join(HERE, "library"))
-VERSION = "2.11.0"
+VERSION = "2.12.0"
 # updates: the published version.json on the main branch says what the newest version is and what changed
 REPO = "Jackd0127-dev/cutnote"
 UPDATE_URL = os.environ.get("CUTNOTE_UPDATE_URL", f"https://raw.githubusercontent.com/{REPO}/main/version.json")
@@ -2047,34 +2047,104 @@ def stack_parent(d, k):
 # Where a video stands, read from the coloured Finder tag on its folder (macOS): "Editing" or a numbered "3 Editing". The tag is the
 # only record, so the Hub always matches Finder. Folders without one simply have no stage.
 STAGES = ("Part filmed", "Filmed", "Editing", "Finished", "Scheduled", "Posted")
+STAGE_COLOURS = {"Part filmed": 7, "Filmed": 5, "Editing": 3, "Finished": 2, "Scheduled": 6, "Posted": 4}   # Finder's own colour numbers
+STAGE_NUMBERS = {"Part filmed": 1, "Filmed": 2, "Editing": 3, "Finished": 4, "Scheduled": 4, "Posted": 5}
+STAGE_TAGS = {}   # stage -> how this person writes its tag ("Editing" or "3 Editing"), learned from their folders
+TAGS_XATTR = b"com.apple.metadata:_kMDItemUserTags"
 _getxattr = None
 
 
-def finder_tags(path):
+def raw_finder_tags(path):
+    """The tags as Finder stores them ("Name\\ncolour"), or None when they're there but can't be read."""
     global _getxattr
     if sys.platform != "darwin":
         return []
-    import ctypes, plistlib
+    import ctypes, errno, plistlib
     if _getxattr is None:
         fn = ctypes.CDLL(None, use_errno=True).getxattr
         fn.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint32, ctypes.c_int]
         fn.restype = ctypes.c_ssize_t
         _getxattr = fn
     buf = ctypes.create_string_buffer(8192)
-    n = _getxattr(os.fsencode(path), b"com.apple.metadata:_kMDItemUserTags", buf, len(buf), 0, 0)
-    if n <= 0:
+    n = _getxattr(os.fsencode(path), TAGS_XATTR, buf, len(buf), 0, 0)
+    if n < 0:
+        return [] if ctypes.get_errno() in (getattr(errno, "ENOATTR", 93), errno.ENOENT, errno.ENOTSUP) else None
+    if n == 0:
         return []
     try:
         got = plistlib.loads(buf.raw[:n])
     except Exception:
-        return []
-    return [str(t).split("\n")[0] for t in got] if isinstance(got, list) else []
+        return None
+    return [str(t) for t in got] if isinstance(got, list) else None
+
+
+def tag_stage(tag):
+    """The stage a tag stands for ("3 Editing\\n3" -> "Editing"), or None."""
+    name = re.sub(r"^\d+\s+", "", tag.split("\n")[0]).casefold()
+    return next((s for s in STAGES if s.casefold() == name), None)
 
 
 def project_stage(path):
-    names = {re.sub(r"^\d+\s+", "", t).casefold() for t in finder_tags(path)}
-    got = [s for s in STAGES if s.casefold() in names]
-    return got[0] if len(got) == 1 else None
+    got = {}
+    for t in raw_finder_tags(path) or []:
+        s = tag_stage(t)
+        if s:
+            got[s] = t.split("\n")[0]
+    if len(got) != 1:
+        return None
+    s, name = next(iter(got.items()))
+    if s not in STAGE_TAGS or name[:1].isdigit():
+        STAGE_TAGS[s] = name
+    return s
+
+
+def set_project_stage(path, stage):
+    """Swap the stage tag on a folder for another one, in the person's own style, keeping every other tag it has."""
+    import ctypes, plistlib
+    raw = raw_finder_tags(path)
+    if raw is None:
+        raise OSError("Couldn't read the tags on its folder, so nothing was changed")
+    name = STAGE_TAGS.get(stage) or (f"{STAGE_NUMBERS[stage]} {stage}" if any(t[:1].isdigit() for t in STAGE_TAGS.values()) else stage)
+    data = plistlib.dumps([f"{name}\n{STAGE_COLOURS[stage]}"] + [t for t in raw if not tag_stage(t)], fmt=plistlib.FMT_BINARY)
+    fn = ctypes.CDLL(None, use_errno=True).setxattr
+    fn.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_uint32, ctypes.c_int]
+    fn.restype = ctypes.c_int
+    if fn(os.fsencode(path), TAGS_XATTR, data, len(data), 0, 0) != 0:
+        raise OSError(f"Couldn't tag its folder: {os.strerror(ctypes.get_errno())}")
+
+
+# An executable called on-stage next to settings.json is told about every stage picked in the Hub (on-stage "<folder>" "<stage>"),
+# so another list, such as a planner, can follow. It runs in the background, one at a time; what it prints lands in on-stage.log.
+STAGE_HOOK = os.path.join(os.path.dirname(SETTINGS), "on-stage")
+STAGE_NEWS, STAGE_NEWS_LOCK, STAGE_RUN = {}, threading.Lock(), threading.Lock()
+STAGE_WRITE = threading.Lock()   # reading a folder's tags and writing them back is one step
+
+
+def tell_stage(path, stage):
+    if not (os.path.isfile(STAGE_HOOK) and os.access(STAGE_HOOK, os.X_OK)):
+        return
+    with STAGE_NEWS_LOCK:
+        STAGE_NEWS[path] = stage
+
+    def run():
+        with STAGE_RUN:
+            with STAGE_NEWS_LOCK:
+                now = STAGE_NEWS.pop(path, None)   # picked twice in a row: only the last one counts
+            if not now:
+                return
+            try:
+                r = subprocess.run([STAGE_HOOK, path, now], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+                said, code = r.stdout.decode("utf-8", "replace").strip(), r.returncode
+            except (OSError, subprocess.SubprocessError) as ex:
+                said, code = str(ex), -1
+            try:
+                log = STAGE_HOOK + ".log"
+                big = os.path.isfile(log) and os.path.getsize(log) > 200_000
+                with open(log, "w" if big else "a", encoding="utf-8") as fh:
+                    fh.write(f"{datetime.now().isoformat(timespec='seconds')} {'ok' if code == 0 else 'FAILED'} {said}\n")
+            except OSError:
+                pass
+    threading.Thread(target=run, daemon=True).start()
 
 
 def stack_put(d, path, sid):
@@ -2763,6 +2833,22 @@ def hub_action(body):
             return 200, {"port": tab_port(pid_of(x["path"]), x["path"])}
         except (OSError, RuntimeError) as ex:
             return 409, {"error": str(ex) or "Couldn't open it"}
+    if act == "stage":   # move it to another stage: the Finder tag on its folder is the record
+        stage = next((s for s in STAGES if s == body.get("stage")), None)
+        if not stage:
+            return 400, {"error": "That isn't a stage"}
+        if sys.platform != "darwin":
+            return 409, {"error": "Stages are Finder tags, so they need a Mac"}
+        if not x["exists"]:
+            return 409, {"error": "Its folder is missing (is the drive connected?)"}
+        try:
+            with STAGE_WRITE:
+                set_project_stage(x["path"], stage)
+        except OSError as ex:
+            return 409, {"error": str(ex)}
+        HUB_CHANGES[0] += 1
+        tell_stage(x["path"], stage)
+        return 200, {"ok": True}
     if act == "content":   # link this project to its page in Content OS (empty removes the link)
         u = str(body.get("url") or "").strip()
         if u and not clean_url(u):

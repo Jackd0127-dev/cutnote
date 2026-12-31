@@ -1,8 +1,11 @@
 {
-  "version": "2.11.0",
+  "version": "2.12.0",
   "date": "31 Dec 2026",
   "notes": [
-    "Watch any project's video from the Hub: hover a card and press the play icon at the top left of its picture.",
-    "It plays the newest export or draft first. Pick any other video in the project from the list below it, or press Open project to start editing."
+    "Much faster. The timeline, the Hub and the Library tab do far less work, so scrubbing, trimming, scrolling and searching are smoother, and a paused video hardly uses your computer at all.",
+    "The Hub is calmer: cards stay still when you hover them, and the play, Content OS and ⋯ buttons light up before you click.",
+    "On a Mac, click the stage on a card (Editing, Finished, Posted…) to move the video to another stage. Its Finder tag changes with it.",
+    "A Back button next to the video's name takes you to the Hub, in the same stack you left.",
+    "A shorter ⋯ menu on each card: Rename, Show in Finder, More (change stack, link to Content OS) and Delete."
   ]
 }
