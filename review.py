@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = next((d for d in (os.environ.get("CUTNOTE_LIBRARY"), os.path.join(HERE, "library"),
                         os.path.normpath(os.path.join(HERE, "..", "..", "library"))) if d and os.path.isdir(d)),
            os.path.join(HERE, "library"))
-VERSION = "2.12.0"
+VERSION = "2.12.1"
 # updates: the published version.json on the main branch says what the newest version is and what changed
 REPO = "Jackd0127-dev/cutnote"
 UPDATE_URL = os.environ.get("CUTNOTE_UPDATE_URL", f"https://raw.githubusercontent.com/{REPO}/main/version.json")
@@ -2099,13 +2099,13 @@ def project_stage(path):
 
 
 def set_project_stage(path, stage):
-    """Swap the stage tag on a folder for another one, in the person's own style, keeping every other tag it has."""
+    """Swap the stage tag on a folder for another one (or for none), in the person's own style, keeping every other tag it has."""
     import ctypes, plistlib
     raw = raw_finder_tags(path)
     if raw is None:
         raise OSError("Couldn't read the tags on its folder, so nothing was changed")
-    name = STAGE_TAGS.get(stage) or (f"{STAGE_NUMBERS[stage]} {stage}" if any(t[:1].isdigit() for t in STAGE_TAGS.values()) else stage)
-    data = plistlib.dumps([f"{name}\n{STAGE_COLOURS[stage]}"] + [t for t in raw if not tag_stage(t)], fmt=plistlib.FMT_BINARY)
+    name = stage and (STAGE_TAGS.get(stage) or (f"{STAGE_NUMBERS[stage]} {stage}" if any(t[:1].isdigit() for t in STAGE_TAGS.values()) else stage))
+    data = plistlib.dumps(([f"{name}\n{STAGE_COLOURS[stage]}"] if stage else []) + [t for t in raw if not tag_stage(t)], fmt=plistlib.FMT_BINARY)
     fn = ctypes.CDLL(None, use_errno=True).setxattr
     fn.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_uint32, ctypes.c_int]
     fn.restype = ctypes.c_int
@@ -2262,6 +2262,16 @@ def hub_scan_roots(roots, limit=3000, depth=4):
             found.append(t)
             above |= folders_above([t])
     return found
+
+
+def made_at(path):
+    """When a folder was made, for the Hub's Newest sort: unlike the dates it was opened or edited, this never changes."""
+    try:
+        s = os.stat(path)
+    except OSError:
+        return None
+    t = getattr(s, "st_birthtime", None) or (s.st_ctime if os.name == "nt" else None)   # Linux doesn't say
+    return datetime.fromtimestamp(t).isoformat(timespec="seconds") if t else None
 
 
 def folders_above(paths):
@@ -2586,6 +2596,7 @@ def _hub_list(current):
         x["stack"] = k["id"] if k else None
         x["stage"] = project_stage(e["path"])
         x["pic"] = e["path"] not in NO_PICTURE
+        x["made"] = made_at(e["path"]) or e.get("added")
         x.update(project_info(e["path"]))
         out.append(x)
     stacks = [{"id": k["id"], "name": k["name"], "added": k.get("added"), "parent": stack_parent(d, k), "folders": k["folders"],
@@ -2834,8 +2845,8 @@ def hub_action(body):
         except (OSError, RuntimeError) as ex:
             return 409, {"error": str(ex) or "Couldn't open it"}
     if act == "stage":   # move it to another stage: the Finder tag on its folder is the record
-        stage = next((s for s in STAGES if s == body.get("stage")), None)
-        if not stage:
+        stage = body.get("stage")   # "" takes the stage off
+        if stage != "" and stage not in STAGES:
             return 400, {"error": "That isn't a stage"}
         if sys.platform != "darwin":
             return 409, {"error": "Stages are Finder tags, so they need a Mac"}
@@ -2847,7 +2858,7 @@ def hub_action(body):
         except OSError as ex:
             return 409, {"error": str(ex)}
         HUB_CHANGES[0] += 1
-        tell_stage(x["path"], stage)
+        tell_stage(x["path"], stage or "No stage")
         return 200, {"ok": True}
     if act == "content":   # link this project to its page in Content OS (empty removes the link)
         u = str(body.get("url") or "").strip()
