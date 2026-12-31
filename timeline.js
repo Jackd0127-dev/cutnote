@@ -1279,7 +1279,7 @@ function tlSetTool(t) {
 function canEdit() {
   if (S.comp && S.comp.kind === "code") return true;
   if (S.comp && S.comp.kind === "video" && S.info.layout === "folder") return true;
-  toast(S.comp && S.comp.kind === "video" ? "Rendered files can't be edited here: pick the live version" : "Pick a version to edit first"); return false;
+  toast(S.comp && S.comp.kind === "video" ? (S.info.comps.some(c => c.kind === "code") ? "Rendered files can't be edited here: pick the live version" : "There's no edit in this project yet, only its videos. Ask your AI assistant to build one, then cut it here") : "Pick a version to edit first"); return false;
 }
 function tlSplitAt(E) {
   if (!canEdit()) return;

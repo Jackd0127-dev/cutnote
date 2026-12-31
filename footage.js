@@ -24,9 +24,12 @@ function FootPlayer(base) {
       el.addEventListener("error", () => {
         if (x.bad || !el.getAttribute("src")) return;
         const t = a.time(), on = want; x.bad = true;
-        if (cur === n) { clock = { t, at: on ? performance.now() : 0 }; toast(`This browser can't play ${m.name}. It still exports.`, { kind: "warn", id: "footbad" }); }
+        if (cur !== n) return;
+        clock = { t, at: on ? performance.now() : 0 };
+        api("/api/footage/info?file=" + encodeURIComponent(m.file)).then(d => toast(d && d.error ? `${m.name} isn't in this project any more. Put it back, or take it off the timeline.` : `This browser can't play ${m.name}. It still exports.`, { kind: "warn", id: "footbad" })).catch(() => {});
       });
     }
+    else el.addEventListener("error", () => { x.bad = true; });   // refresh() makes it again once the file is back
     el.src = fileUrl(m.file); wrap.appendChild(el); pool.set(n, x);
     if (pool.size > 3) {   // the one showing, the one before and the one after: each open video holds one of the browser's six connections
       const old = [...pool.values()].filter(q => q.n !== cur && q.n !== n).sort((p, q) => p.used - q.used)[0];
@@ -126,6 +129,14 @@ function FootPlayer(base) {
       const mute = !!(laneSw("prog").mute || laneSw("wave").mute || s.mute), v = Math.max(0, Math.min(1, (s.vol == null ? 1 : s.vol) * fa));
       if (el.muted !== mute) el.muted = mute;
       if (Math.abs(el.volume - v) > 1e-3) el.volume = v;
+    },
+    // the project's files changed on disk: a clip that failed loads again once its file is back, and one whose file went lets go of it
+    refresh(files) {
+      for (const x of [...pool.values()]) {
+        if (x.bad ? !files.has(x.m.file) : files.has(x.m.file)) continue;
+        const on = x.n === cur, t = on ? a.time() : 0;
+        free(x); pool.delete(x.n); if (on) { clock = null; a.seek(t); }
+      }
     },
     drop() { want = false; for (const x of pool.values()) free(x); pool.clear(); wrap.remove(); },
   };
@@ -301,15 +312,34 @@ function FootPlayer(base) {
   async function load(force) {
     const v = S.info && S.info.video; if (!v || loading) return;
     if (!force && loadedFor === v) { paint(); return; }
-    loading = true; if (loadedFor !== v) { FB.clips = []; list.innerHTML = ""; count.textContent = ""; }
+    loading = true; if (loadedFor !== v) { FB.clips = []; list.innerHTML = ""; count.textContent = ""; sig = ""; }
     try {
       const d = await api("/api/footage"); gone = !d || !!d.error;
-      const known = new Map(FB.clips.map(c => [c.file + c.mtime, c]));
-      FB.clips = ((d && d.clips) || []).map(c => Object.assign({}, known.get(c.file + c.mtime), c)); FB.more = !!(d && d.more); FB.limit = d && d.limit; loadedFor = v;
+      const key = c => c.file + "|" + c.mtime + "|" + c.size, known = new Map(FB.clips.map(c => [key(c), c]));
+      FB.clips = ((d && d.clips) || []).map(c => Object.assign(known.get(key(c)) || {}, c));   // the same clip stays the same object: the preview holds on to it
+      FB.more = !!(d && d.more); FB.limit = d && d.limit; loadedFor = v;
     } catch { gone = true; }
-    loading = false; paint(true);
+    loading = false; paint();
   }
   FB.reload = () => load(true);
+  // the project's files changed on disk (review.html asks every second or so): the list, the preview and the clips in use follow
+  let missing = "";
+  FB.sync = async () => {
+    while (loading) await new Promise(r => setTimeout(r, 40));
+    await load(true); if (gone) return false;
+    if (pv && !FB.clips.includes(pv.c)) closePreview();
+    if (hov && !hov.el.isConnected) hoverEnd();
+    if (FB.more) return true;   // not the whole list, so nothing can be called missing
+    const files = new Set(FB.clips.map(c => c.file));
+    if (S.player && S.player.refresh) S.player.refresh(files);
+    for (const [u, x] of live) if (x.lost ? files.has(x.file) : !files.has(x.file)) { kill(x); live.delete(u); }   // made again by tick()
+    for (const [f, x] of strips) if (!files.has(f) || !(x.media || x.img)) strips.delete(f);
+    const out = [...usedCount().keys()].filter(f => !files.has(f)), s = out.join("|");
+    if (s && s !== missing) toast(out.length > 1 ? `${out.length} clips on the timeline aren't in this project any more. Put them back, or take them off the timeline.` : `${out[0].split("/").pop()} is on the timeline but isn't in this project any more. Put it back, or take it off the timeline.`, { kind: "warn", id: "footgone", ms: 9000 });
+    missing = s; draw(); return true;
+  };
+  // going to the Hub: nothing here keeps playing, and the preview lets go of its file
+  FB.quiet = () => { hoverEnd(); if (pv) closePreview(); };
   const usedCount = () => {
     const n = new Map(), add = f => n.set(f, (n.get(f) || 0) + 1);
     for (const s of segs()) { const k = srcN(s.in), m = k && mediaOf(k); if (m) add(m.file); }
@@ -322,16 +352,20 @@ function FootPlayer(base) {
     const q = find.value.trim().toLowerCase(), cs = FB.clips.filter(c => !q || (c.folder + "/" + c.name).toLowerCase().includes(q)), used = usedCount(), here = S.comp && S.comp.id;
     const s2 = JSON.stringify([q, here, cs.map(c => [c.file, c.mtime]), FB.more, gone]);
     if (force || s2 !== sig) {
-      sig = s2; count.textContent = FB.clips.length ? String(FB.clips.length) + (FB.more ? "+" : "") : "";
+      sig = s2; hoverEnd();
+      // cards already drawn go back in as they are, so nothing flashes or scrolls when one file comes or goes
+      const old = new Map([...list.querySelectorAll(".fc")].map(el => [el.dataset.f + "|" + el.dataset.m, el])), top = list.scrollTop, act = document.activeElement;
+      count.textContent = FB.clips.length ? String(FB.clips.length) + (FB.more ? "+" : "") : "";
       if (!cs.length) {
         list.innerHTML = `<div class="none">${svg(IC.film, 1.6)}<br>${gone ? "Couldn't read this project's footage." : q ? `Nothing called “${esc(find.value.trim())}”.` : "No footage in this project yet.<br>Drop videos or pictures here."}${q || gone ? "" : `<br><button type="button" data-a="files">Choose files</button>`}</div>`;
       } else {
         const groups = new Map(); for (const c of cs) { const g = c.folder || ""; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); }
         const one = groups.size === 1 && !q;
         list.innerHTML = [...groups].map(([g, xs]) => `${one && !g ? "" : `<div class="fg" title="${esc(g || "Project folder")}">${esc(g ? g.replace(/\//g, " › ") : "Project folder")}</div>`}<div class="gr">${xs.map(c =>
-          `<div class="fc" role="button" tabindex="0" data-f="${esc(c.file)}" aria-label="${esc(c.name)}"><div class="th"><img alt="" data-src="${esc(thumbUrl(c))}"><span class="d"></span><button type="button" class="plus" tabindex="-1" data-a="add" data-tip="Add at the playhead" aria-label="Add ${esc(c.name)} at the playhead">${svg(IC.add, 2.6)}</button></div><div class="nm" title="${esc(c.name)}">${esc(c.name)}</div></div>`).join("")}</div>`).join("")
+          `<div class="fc" role="button" tabindex="0" data-f="${esc(c.file)}" data-m="${c.mtime}-${c.size}" aria-label="${esc(c.name)}"><div class="th"><img alt="" data-src="${esc(thumbUrl(c))}"><span class="d"></span><button type="button" class="plus" tabindex="-1" data-a="add" data-tip="Add at the playhead" aria-label="Add ${esc(c.name)} at the playhead">${svg(IC.add, 2.6)}</button></div><div class="nm" title="${esc(c.name)}">${esc(c.name)}</div></div>`).join("")}</div>`).join("")
           + (FB.more ? `<div class="none">Showing the first ${FB.limit}. Search looks through these only.</div>` : "");
-        list.querySelectorAll(".fc").forEach(el => see.observe(el));
+        list.querySelectorAll(".fc").forEach(el => { const o = old.get(el.dataset.f + "|" + el.dataset.m); if (o) el.replaceWith(o); else see.observe(el); });
+        list.scrollTop = top; if (act && act !== document.activeElement && list.contains(act)) act.focus({ preventScroll: true });
       }
     }
     list.querySelectorAll(".fc").forEach(el => {
@@ -384,7 +418,7 @@ function FootPlayer(base) {
   async function preview(c, play) {
     if (pv && pv.c === c) { if (play !== false) pvPlay(); return; }
     if (pv) closePreview();
-    hoverEnd(); FB.sel = c.file; paint(); await info(c); if (FB.sel !== c.file) return;
+    hoverEnd(); FB.sel = c.file; paint(); await info(c); if (FB.sel !== c.file || document.body.classList.contains("hub-on")) return;   // another one was picked, or the Hub opened, meanwhile
     const img = c.kind === "image", el = document.createElement(img ? "img" : "video"); if (!img) { el.playsInline = true; el.preload = "auto"; }
     pv = { c, el, a: 0, b: img ? IMG_LEN : c.dur || 0 };
     pane.innerHTML = `<div class="pv"></div>
@@ -452,6 +486,14 @@ function FootPlayer(base) {
       e.preventDefault(); e.stopPropagation(); if (to) to.focus();
     }
   });
+
+  // right-click: show it in Finder, move it to another project, or delete it (hub.js has the menu)
+  const clipMenu = (e, c) => {
+    if (!c || !window.CutnoteHub || !S.info || !S.info.project) return; e.preventDefault(); e.stopPropagation(); hoverEnd();
+    CutnoteHub.clipMenu(e, { project: S.info.project, file: c.file, name: c.name, img: thumbUrl(c), open: !!S.comp && S.comp.id === c.file, used: usedCount().get(c.file) || 0, before: () => { if (pv && pv.c.file === c.file) closePreview(); } }, () => syncFiles(true));
+  };
+  list.addEventListener("contextmenu", e => { const el = e.target.closest(".fc"); if (el) clipMenu(e, byFile(el.dataset.f)); });
+  pane.addEventListener("contextmenu", e => { if (pv && e.target.closest(".pv, .pi")) clipMenu(e, pv.c); });
 
   /* ----- putting a clip on the timeline ----- */
   // the part picked in the preview, or all of it
@@ -605,6 +647,7 @@ function FootPlayer(base) {
       if (!x) {
         const el = document.createElement(it.img ? "img" : "video"); el.draggable = false; if (!it.img) { el.playsInline = true; el.preload = "auto"; el.muted = true; }
         el.src = fileUrl(it.file); layer.appendChild(el); x = { el, file: it.file }; live.set(it.u, x);
+        el.addEventListener("error", () => { if (el.getAttribute("src")) x.lost = true; });   // x: this one, whatever is made after it
       }
       const el = x.el, show = on && !sw.hide, local = Math.max(0, E - P), sp = it.sp > 0 ? it.sp : 1;
       let fa = 1; if (it.fadeIn > 0) fa = Math.min(fa, local / it.fadeIn); if (it.fadeOut > 0) fa = Math.min(fa, (it.dur - local) / it.fadeOut); fa = Math.max(0, Math.min(1, fa));
@@ -702,6 +745,5 @@ function FootPlayer(base) {
       if (pv && pv.el.pause && !pv.el.paused) { if (pv.el.currentTime >= pv.b - 0.02 && pv.b < pv.c.dur - 0.03) { pv.el.pause(); pv.el.currentTime = pv.b; } if (S.playing) pv.el.pause(); pvPaint(); CLOCK.wake(100); }   // keep every frame while it plays, or it runs past its out point
     } catch (e) { if (!said) { said = true; console.error("footage", e); } }
   });
-  addEventListener("focus", () => { if (FB.isOpen() && loadedFor && !upN) load(true); });   // back from Finder: new files show up
   try { if (localStorage.getItem("cutnote:foot") === "on") FB.setOpen(true, true); } catch {}
 })();

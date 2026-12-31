@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = next((d for d in (os.environ.get("CUTNOTE_LIBRARY"), os.path.join(HERE, "library"),
                         os.path.normpath(os.path.join(HERE, "..", "..", "library"))) if d and os.path.isdir(d)),
            os.path.join(HERE, "library"))
-VERSION = "2.12.4"
+VERSION = "2.13.1"
 # updates: the published version.json on the main branch says what the newest version is and what changed
 REPO = "Jackd0127-dev/cutnote"
 UPDATE_URL = os.environ.get("CUTNOTE_UPDATE_URL", f"https://raw.githubusercontent.com/{REPO}/main/version.json")
@@ -74,6 +74,14 @@ def find_video(start):
             return "studio", p
         p = os.path.dirname(p)
     return "folder", root
+
+
+def mtime(f):
+    """When a file was last changed, or None when it isn't there (any more)."""
+    try:
+        return os.path.getmtime(f)
+    except OSError:
+        return None
 
 
 def find_edit(video):
@@ -144,6 +152,7 @@ class State:
         self.drawings = os.path.join(base, "review-drawings")
         self.cache = os.path.join(base, ".review-cache")
         self.hf = find_hf_dist(video)
+        self.sig, self.dirs = None, {}   # files_sig
 
     # ---------- versions ----------
     def comps(self):
@@ -179,18 +188,26 @@ class State:
                         continue  # the empty starter index.html
                 except OSError:
                     continue
-                rel = os.path.relpath(full, self.video)
+                rel, at = os.path.relpath(full, self.video), mtime(full)
+                if at is None:
+                    continue   # it went while we looked
                 m = re.match(r"trial-(\d+)\.html$", f)
                 label = f"V{m.group(1)}" if m else os.path.relpath(full, proj)
                 if f == "index.html" and root.endswith(" - Versions"):
                     label = "Last rendered version (index.html)"
-                out.append({"id": rel, "label": label, "kind": "code", "mtime": os.path.getmtime(full)})
+                out.append({"id": rel, "label": label, "kind": "code", "mtime": at})
         exp = os.path.join(self.video, "Exports")
         for full in sorted(glob.glob(os.path.join(exp, "**", "*"), recursive=True)) if studio else []:
             if not full.lower().endswith(VIDEO_EXTS) or not os.path.isfile(full):
                 continue
-            rel = os.path.relpath(full, self.video)
-            out.append({"id": rel, "label": "Render: " + os.path.relpath(full, exp), "kind": "video", "mtime": os.path.getmtime(full)})
+            rel, at = os.path.relpath(full, self.video), mtime(full)
+            if at is not None:
+                out.append({"id": rel, "label": "Render: " + os.path.relpath(full, exp), "kind": "video", "mtime": at})
+        for v in hub_videos(self.video) if studio and not out else []:   # nothing built or exported yet: its footage plays, as it does on its card
+            full = os.path.join(self.video, *v["f"].split("/"))
+            at = mtime(full)
+            if v["kind"] in ("Video", "Footage", "Draft") and at is not None:
+                out.append({"id": os.path.relpath(full, self.video), "label": "Video: " + v["f"], "kind": "video", "mtime": at})
         out.sort(key=lambda c: (c["kind"] != "code", c["id"].replace(os.sep, "/").startswith("Footage/"), not c["label"].startswith("V"), c["label"]))   # raw clips come after the cuts
         return out + ([] if studio else self.drafts(skip - {"Drafts"}))
 
@@ -240,6 +257,66 @@ class State:
         old = lambda c: "old" in [x.casefold() for x in c["id"].split(os.sep)[:-1]]
         return sorted(out, key=lambda c: (old(c), -c["mtime"], c["label"]))
 
+    def files_sig(self):
+        """A number that changes when a video, picture or composition in the project is added, removed, renamed or replaced (in
+        Finder, by an AI, by another tab), so an open page knows to look again. None while the folder is away. Cheap enough to ask
+        every second: a folder is listed again only when its own date changed, and a slow drive is asked less often."""
+        from hashlib import blake2b
+        was, now = self.sig, time.time()
+        if was and now - was[1] < max(0.8, was[2] * 25):
+            return was[0]
+        if not os.path.isdir(self.video):
+            return None
+        skip = {d.casefold() for d in (SKIP_DIRS - {"Drafts"}) | {"review-drawings", ".review-cache", MUSIC_DIR} | set(PRIVATE_NAMES)}
+        seen, out, todo = {}, 0, [(self.video, "", 0)]
+        while todo and len(seen) < 3000:
+            d, rel, deep = todo.pop()
+            built = self.layout == "studio" and rel.split("/")[0].casefold() == "project"   # what the build is made of: only its compositions count
+            try:
+                at = os.stat(d).st_mtime
+                got = self.dirs.get(d)
+                if not got or got[0] != at or got[1] - at < 3:   # just changed: another change could still land on the same date
+                    subs, files = [], []
+                    with os.scandir(d) as it:
+                        for x in it:
+                            n = x.name.lower()
+                            if n.startswith("."):
+                                continue
+                            if x.is_dir(follow_symlinks=False):
+                                if n not in skip:
+                                    subs.append(x.name)
+                            elif n.endswith(".html") or (not built and n.endswith(VIDEO_EXTS + STILL_EXTS)):
+                                files.append(x.name)
+                    got = (at, now, subs, files)
+                seen[d] = got
+            except OSError:
+                continue
+            for n in got[3]:
+                try:
+                    s_ = os.stat(os.path.join(d, n))
+                except OSError:
+                    continue
+                mark = "" if n.lower().endswith(".html") else f"|{s_.st_mtime_ns}|{s_.st_size}"   # a rebuilt composition reloads by itself
+                out = (out + int.from_bytes(blake2b(f"{rel}/{n}{mark}".encode("utf-8", "replace"), digest_size=6).digest(), "big")) % (1 << 48)   # (a number the page can hold)
+            if deep < 4:
+                todo += [(os.path.join(d, n), f"{rel}/{n}" if rel else n, deep + 1) for n in got[2]]
+        self.dirs = seen
+        self.sig = (out, now, time.time() - now)
+        return out
+
+    def opens(self, comps):
+        """The version to open: the one last picked or edited, else the one the Hub's card shows and plays."""
+        ids = {c["id"] for c in comps}
+        rel = picked(self.video)
+        if rel in ids:
+            return rel
+        top = next(iter(hub_videos(self.video, first=True)), None)
+        f = top["f"].replace("/", os.sep) if top else None
+        code = [c["id"] for c in comps if c["kind"] == "code"]
+        if code:
+            return next((c for c in code if f and same_cut(c, f)), None) or next((c for c in code if "/compositions/" not in c.replace(os.sep, "/")), code[0])   # (not one of the parts it's built from)
+        return f if f in ids else comps[0]["id"] if comps else None
+
     def safe(self, rel):
         rel = (rel or "").lstrip("/")
         base = os.path.realpath(self.video)
@@ -274,6 +351,9 @@ class State:
             f.write(render_md(data, self))
 
     def op(self, body):
+        if body.get("op") == "pick":   # a version picked from the menu: this project opens on it, and its card shows it
+            pick_version(self.video, str(body.get("comp") or ""))
+            return {"ok": True}
         with LOCK:
             data = self.load()
             notes = data.setdefault("notes", [])
@@ -329,6 +409,7 @@ class State:
                         eds[comp]["media"] = media_
                     if body.get("kind") in ("code", "video"):
                         eds[comp]["kind"] = body["kind"]
+                    pick_version(self.video, comp)
                 else:
                     eds.pop(comp, None)
                 if not eds:
@@ -459,7 +540,10 @@ class State:
                 if len(out) >= limit:
                     more = True
                     break
-                st_ = os.stat(f)
+                try:
+                    st_ = os.stat(f)
+                except OSError:
+                    continue   # it went while we looked
                 x = {"file": rel, "name": n, "folder": "" if deep == "." else deep.replace(os.sep, "/"), "size": st_.st_size, "mtime": int(st_.st_mtime),
                      "kind": "image" if n.lower().endswith(STILL_EXTS) else "video"}
                 x.update(FOOT_INFO.get((f, st_.st_mtime, st_.st_size)) or {})
@@ -1764,7 +1848,7 @@ class H(BaseHTTPRequestHandler):
             pid = q.get("id", [""])[0]
             at = (HUB_CACHE.get("paths") or {}).get(pid) or (hub_find(pid) or {}).get("path")
             t = hub_thumb(at) if at and os.path.isdir(at) else None
-            return self.file(t) if t else self.send(404, "no picture")
+            return self.file(t, keep=q.get("v") == [os.path.splitext(os.path.basename(t))[0]]) if t else self.send(404, "no picture")
         if path in ("/api/hub/videos", "/api/hub/video"):   # the quick preview on a card
             pid = q.get("id", [""])[0]
             at = (HUB_CACHE.get("paths") or {}).get(pid) or (hub_find(pid) or {}).get("path")
@@ -1815,7 +1899,7 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/info":
             comps = st.comps()
             return self.jsend({"version": VERSION, "video": os.path.basename(st.video), "name": hub_name(st.video), "project": pid_of(st.video), "edit": st.edit, "notes": st.notes_md,
-                               "comps": comps, "inside": None if comps else st.inside(), "app": os.path.abspath(__file__), "hf": bool(st.hf), "layout": st.layout, "root": st.root})
+                               "comps": comps, "open": st.opens(comps), "inside": None if comps else st.inside(), "app": os.path.abspath(__file__), "hf": bool(st.hf), "layout": st.layout, "root": st.root})
         if path == "/api/export":
             return self.jsend(st.export_status(q.get("comp", [""])[0]))
         if path == "/api/stat":
@@ -1827,6 +1911,7 @@ class H(BaseHTTPRequestHandler):
                 out["__notes"] = os.path.getmtime(st.notes_json)
             except OSError:
                 out["__notes"] = None
+            out["__files"] = st.files_sig()
             return self.jsend(out)
         if path == "/api/notes":
             with LOCK:
@@ -1984,8 +2069,8 @@ class H(BaseHTTPRequestHandler):
             return self.send(500, "upload failed")
         return self.jsend({"ok": True, "file": os.path.basename(out)})
 
-    def file(self, f):
-        """Static file with byte ranges (needed for video seeking)."""
+    def file(self, f, keep=False):
+        """Static file with byte ranges (needed for video seeking). keep: its address changes with it, so the browser may hold on to it."""
         try:
             size = os.path.getsize(f)
         except OSError:
@@ -2017,7 +2102,7 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(length))
         if code == 206:
             self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
-        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Cache-Control", "private, max-age=2592000" if keep else "no-cache")
         self.end_headers()
         if self.command == "HEAD":
             return
@@ -2382,6 +2467,7 @@ def project_info(path):
             n += sum(1 for f in files if f.lower().endswith(VIDEO_EXTS))
         info["videos"] = n
     mt = os.path.getmtime(video)
+    nd = None
     if notes and os.path.isfile(notes):
         try:
             with open(notes) as fh:
@@ -2393,42 +2479,126 @@ def project_info(path):
             pass
         mt = max(mt, os.path.getmtime(notes))
     info["changed"] = datetime.fromtimestamp(mt).isoformat(timespec="seconds")
+    try:
+        src, at = thumb_source(video, nd)
+        info["thumb"] = thumb_key(src, at) if src else None
+    except OSError:   # it went while we looked
+        info["thumb"] = None
     return info
 
 
-def thumb_source(path):
-    """What to take the card picture from: a video (footage first, then exports, then anything near the top), else a still image."""
-    layout, video = find_video(path)
-    for sub, exts in (("Footage", VIDEO_EXTS), ("Exports", VIDEO_EXTS), ("", VIDEO_EXTS), ("Exports", STILL_EXTS), ("", STILL_EXTS)):
-        d = os.path.join(video, sub) if sub else video
-        if not os.path.isdir(d):
-            continue
+# ---------- the one video that stands for a project ----------
+# Its card's picture, the preview on the card and the version the editor opens all come from the same choice, so they always match:
+# the version last picked or edited in the editor, else the first of hub_videos (the newest finished video).
+PICKS = os.path.join(os.path.dirname(SETTINGS), "picks")   # one small file per project, named by its id: the version's path
+
+
+def pick_version(path, rel):
+    f = os.path.join(PICKS, pid_of(path))
+    try:
+        if rel and picked(path) == rel:
+            os.utime(f)
+            return
+        os.makedirs(PICKS, exist_ok=True)
+        tmp = f"{f}.{os.getpid()}-{threading.get_ident()}.tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.write(rel)
+        os.replace(tmp, f)
+    except OSError:
+        pass
+    HUB_CHANGES[0] += 1
+
+
+def picked(path):
+    """The version last picked or edited here, unless it's gone or a newer finished version (Exports/V2) was made since."""
+    f = os.path.join(PICKS, pid_of(path))
+    try:
+        with open(f, encoding="utf-8") as fh:
+            rel = fh.read(2000)
+        if not rel or not os.path.isfile(os.path.join(path, rel)):
+            return None
+        at, exp = os.path.getmtime(f), os.path.join(path, "Exports")
+    except (OSError, ValueError):
+        return None
+    try:
+        for v in os.scandir(exp):
+            if re.fullmatch(r"(?i)v\d+", v.name) and v.is_dir() and not rel.startswith(os.path.join("Exports", v.name) + os.sep):
+                if any(x.name.lower().endswith(VIDEO_EXTS) and not x.name.startswith(".") and x.stat().st_mtime > at for x in os.scandir(v.path)):
+                    return None
+    except OSError:
+        pass
+    return rel
+
+
+def same_cut(code, video):
+    """Is this rendered video the finished file of this composition? trial-2.html and versions/v2/index.html are Exports/V2;
+    "teaser.html" is "<name> - teaser.mp4"."""
+    c, v = code.replace(os.sep, "/").casefold(), video.replace(os.sep, "/").casefold()
+    n = re.search(r"(?:/trial-(\d+)\.html|/versions/v(\d+)/[^/]+)$", "/" + c)
+    m = re.search(r"/v(\d+)/", "/" + v)
+    if n:
+        return bool(m) and int(n.group(1) or n.group(2)) == int(m.group(1))
+    stem = os.path.splitext(c.rsplit("/", 1)[-1])[0]
+    return stem != "index" and re.sub(r"\s*\([^()]*\)$", "", os.path.splitext(v.rsplit("/", 1)[-1])[0]).endswith(stem)
+
+
+def thumb_source(path, notes=None):
+    """(file, seconds) of a project's card picture: the first frame of the video that stands for it (of its cut, once it's been cut),
+    else a still image. (None, 0) when there is nothing to show."""
+    video = find_video(path)[1]
+    vids = hub_videos(video, first=True)
+    if vids:
+        rel, at = vids[0]["f"], 0.0
+        e = ((notes or {}).get("edits") or {}).get(rel.replace("/", os.sep))
+        try:
+            a = float(e["segments"][0]["in"])
+            m = clean_media(e.get("media")).get(str(int(a // CLIP_AT))) if a >= CLIP_AT else None
+            if a < CLIP_AT:
+                at = max(0.0, a)
+            elif m and os.path.isfile(os.path.join(video, m["file"])) and not private_path(os.path.realpath(os.path.join(video, m["file"]))):
+                rel, at = m["file"], 0.0 if m.get("img") else a % CLIP_AT
+        except (TypeError, ValueError, KeyError, IndexError):
+            pass   # not cut: the video from its start
+        return os.path.join(video, *rel.split("/")), round(at, 2)
+    for d in (os.path.join(video, "Exports"), video):
         for root, dirs, files in os.walk(d):
             dirs[:] = sorted(x for x in dirs if not x.startswith(".") and x.casefold() not in {k.casefold() for k in PRIVATE_NAMES} and x not in ("Drafts", "node_modules"))
             if root.count(os.sep) - d.count(os.sep) >= 2:
                 dirs[:] = []
-            vids = sorted(f for f in files if f.lower().endswith(exts) and not f.startswith("."))
-            if vids:
-                return os.path.join(root, vids[0])
-    return None
+            pics = sorted(f for f in files if f.lower().endswith(STILL_EXTS) and not f.startswith("."))
+            if pics:
+                return os.path.join(root, pics[0]), 0.0
+    return None, 0.0
 
 
-def hub_videos(path):
-    """The videos the Hub can play for a project, the one to show first at the top: the newest export or draft,
-    else a video beside the project, else its newest footage."""
-    path = find_video(path)[1]
+def thumb_key(src, at):
+    import hashlib
+    return hashlib.sha1(f"{src}|{os.path.getmtime(src)}|{at}|first".encode()).hexdigest()[:16]
+
+
+def hub_videos(path, first=False):
+    """The videos the Hub can play for a project, the one that stands for it at the top: the version last picked or edited, else the
+    newest export or draft, else a video beside the project, else its newest footage. (A plain folder's Drafts come after its videos.) first: only the top one matters, so what the build is
+    made of (Project/) isn't looked through unless there's nothing else."""
+    layout, path = find_video(path)
     real = os.path.realpath(path)
     skip = {k.casefold() for k in PRIVATE_NAMES} | {"node_modules"}
+    pick = picked(path)
+    pick = pick and pick.replace(os.sep, "/")
+    built = pick and pick.lower().endswith(".html")
     out = []
     for root, dirs, files in os.walk(path):
         parts = [] if root == path else os.path.relpath(root, path).split(os.sep)
-        dirs[:] = [] if len(parts) >= 4 else [x for x in dirs if not x.startswith(".") and x.casefold() not in skip]
+        dirs[:] = [] if len(parts) >= 4 else [x for x in dirs if not x.startswith(".") and x.casefold() not in skip and not (first and not parts and x.casefold() == "project")]
+        files = [f for f in files if f.lower().endswith(VIDEO_EXTS) and not f.startswith(".")]
+        if not files:
+            continue
         low = [x.casefold() for x in parts]
         plain = {f.casefold() for f in files}
         newest = {}   # "V2 (music).mp4" beside "V2.mp4" is a copy of it: the plain one goes first, as new as its newest copy
         for f in files:
             full = os.path.join(root, f)
-            if f.startswith(".") or not f.lower().endswith(VIDEO_EXTS) or not os.path.realpath(full).startswith(real.rstrip(os.sep) + os.sep):
+            if os.path.islink(full) and not under(os.path.realpath(full), real):
                 continue
             try:
                 at = os.stat(full)
@@ -2436,17 +2606,28 @@ def hub_videos(path):
                 continue
             if not at.st_size:
                 continue
-            made = "drafts" in low or low[:1] == ["exports"]
-            kind = "Draft" if "drafts" in low else "Export" if made else "Video" if not low else "Footage" if low[0] != "project" else "Project file"
-            # copies made smaller for one platform sit a folder deeper: never the first choice over the export itself
-            rank = (0 if len(parts) <= 2 else 1) if made else {"Video": 2, "Footage": 3}.get(kind, 4)
+            draft, export = "drafts" in low and low[0] != "project", low[:1] == ["exports"]
+            kind = "Draft" if draft else "Export" if export else "Video" if not low else "Footage" if low[0] != "project" else "Project file"
+            rel = "/".join(parts + [f])
+            # A finished version (Exports, Exports/V2) or a draft goes before a side folder of exports (Shorts), and that before
+            # copies made smaller for one platform, a folder deeper.
+            rank = 1 if (draft or len(low) <= 1 or re.fullmatch(r"v\d+", low[1])) and len(parts) <= 2 else 2 if len(parts) <= 2 else 3
+            rank = {"Video": 4, "Footage": 5, "Project file": 6}[kind] if not (draft or export) else rank
+            if layout == "folder":
+                rank = 1.5 if kind == "Video" else 2.5 if draft and not export else rank
+            if "old" in low:
+                rank = 7
+            if pick and (rel == pick or (built and rank < 4 and same_cut(pick, rel))):
+                rank = 0 if rel == pick else 0.5 + rank / 10
             stem, ext = os.path.splitext(f.casefold())
             of = re.sub(r"\s*\([^()]*\)$", "", stem) + ext
             of = of if of in plain else stem + ext
             newest[of] = max(newest.get(of, 0), at.st_mtime)
-            out.append((rank, (newest, of), of != stem + ext, natural(f), {"f": "/".join(parts + [f]), "name": f, "kind": kind, "when": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(at.st_mtime))}))
+            out.append((rank, (newest, of), of != stem + ext, natural(f), {"f": rel, "name": f, "kind": kind, "when": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(at.st_mtime))}))
+    if first and not out:
+        return hub_videos(path)[:1]
     out.sort(key=lambda x: (x[0], -x[1][0][x[1][1]], x[2], x[3]))
-    return [x[4] for x in out[:60]]
+    return [x[4] for x in out[:1 if first else 60]]
 
 
 def hub_video(path, rel):
@@ -2457,38 +2638,69 @@ def hub_video(path, rel):
     return full if ok else None
 
 
+def flat(jpg):
+    """Is this picture one plain colour (a video that fades in from black)?"""
+    try:
+        px = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", jpg, "-vf", "scale=16:16,format=gray", "-f", "rawvideo", "-"], capture_output=True, timeout=20).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return bool(px) and max(px) - min(px) < 18
+
+
 def hub_thumb(path):
-    src = thumb_source(path)
+    src, at = thumb_source(path, notes_of(path))
     if not src:
         if os.path.isdir(path):
             NO_PICTURE.add(path)
         return None
     NO_PICTURE.discard(path)
-    import hashlib
-    key = hashlib.sha1(f"{src}|{os.path.getmtime(src)}".encode()).hexdigest()[:16]
+    key = thumb_key(src, at)
     out = os.path.join(THUMBS, key + ".jpg")
     if not os.path.isfile(out) and key not in BAD_THUMBS:
         os.makedirs(THUMBS, exist_ok=True)
         tmp = f"{out}.{os.getpid()}-{threading.get_ident()}.tmp.jpg"
-        ran = None
+        ran, got = None, False
         with THUMB_JOBS:
-            for at in ("0",) if src.lower().endswith(STILL_EXTS) else ("1", "0"):
+            # the first frame; when that's blank (a fade in), one a little later
+            for t in (0,) if src.lower().endswith(STILL_EXTS) else (at, at + 1, at + 3):
                 if os.path.isfile(out):
                     break   # someone else just made it
                 try:
-                    ran = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-ss", at, "-i", src, "-frames:v", "1",
-                                    "-vf", "scale=480:480:force_original_aspect_ratio=increase", "-q:v", "4", tmp], capture_output=True, timeout=30)
+                    ran = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", *(["-ss", str(t)] if t else []), "-i", src, "-frames:v", "1",   # (some pictures give nothing when asked to skip to 0)
+                                          "-vf", "scale=480:480:force_original_aspect_ratio=increase", "-q:v", "4", tmp + ".new.jpg"], capture_output=True, timeout=30)
                 except (OSError, subprocess.TimeoutExpired):
-                    ran = None
+                    ran, got = None, False
                     break
-                if os.path.isfile(tmp) and os.path.getsize(tmp) > 0:
-                    os.replace(tmp, out)
+                if ran.returncode >= 0 and os.path.isfile(tmp + ".new.jpg") and os.path.getsize(tmp + ".new.jpg") > 0:
+                    blank = flat(tmp + ".new.jpg")
+                    if not blank or not got:
+                        os.replace(tmp + ".new.jpg", tmp)
+                        got = True
+                    if not blank:
+                        break
+                elif got:   # past the end, so the blank one is all there is (but one cut off halfway isn't kept: it's tried again)
+                    got = ran.returncode >= 0
                     break
-        if os.path.isfile(tmp):
-            os.remove(tmp)
-        if not os.path.isfile(out) and ran and ran.returncode and os.path.isfile(src):   # not when the drive or ffmpeg was away
+            if got:
+                os.replace(tmp, out)
+        for x in (tmp, tmp + ".new.jpg"):
+            if os.path.isfile(x):
+                os.remove(x)
+        if not os.path.isfile(out) and ran and ran.returncode > 0 and os.path.isfile(src):   # not when the drive or ffmpeg was away
             BAD_THUMBS.add(key)
     return out if os.path.isfile(out) else None
+
+
+def notes_of(path):
+    """A project's saved notes and edits, or None."""
+    layout, video = find_video(path)
+    try:
+        f = os.path.join(find_edit(video), "edit", "review-notes.json") if layout == "studio" else os.path.join(video, "review-notes.json")
+        with open(f) as fh:
+            d = json.load(fh)
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError, SystemExit):
+        return None
 
 
 IN_A_TAB = "It's open in another tab: go back to the Hub there, or close that tab, and try again"
@@ -2536,14 +2748,14 @@ def trash_refusal(path):
 
 
 def move_to_trash(path):
-    """Send a folder to the system Trash / Recycle Bin (never a permanent delete)."""
+    """Send a folder or a file to the system Trash / Recycle Bin (never a permanent delete)."""
     if sys.platform == "darwin":
         if os.path.exists("/usr/bin/trash"):
             r = subprocess.run(["/usr/bin/trash", path], capture_output=True, text=True, timeout=120)
         else:
             r = subprocess.run(["osascript", "-e", f'tell application "Finder" to delete (POSIX file {json.dumps(path)} as alias)'], capture_output=True, text=True, timeout=120)
     elif os.name == "nt":
-        ps = ("Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory("
+        ps = ("Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::" + ("DeleteFile(" if os.path.isfile(path) else "DeleteDirectory(") +
               f"'{path.replace(chr(39), chr(39) * 2)}', 'OnlyErrorDialogs', 'SendToRecycleBin')")
         r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=120)
     else:
@@ -2637,7 +2849,7 @@ def hub_warm():
         try:
             for path in paths:   # quick: which ones have nothing to show, so stacks pick others for their covers
                 try:
-                    NO_PICTURE.add(path) if os.path.isdir(path) and not thumb_source(path) else NO_PICTURE.discard(path)
+                    NO_PICTURE.add(path) if os.path.isdir(path) and not thumb_source(path)[0] else NO_PICTURE.discard(path)
                 except OSError:
                     pass
             for path in paths:
@@ -2678,9 +2890,9 @@ def _hub_list(current):
         k = stack_at(e["path"])
         x["stack"] = k["id"] if k else None
         x["stage"] = project_stage(e["path"])
-        x["pic"] = e["path"] not in NO_PICTURE
         x["made"] = made_at(e["path"]) or e.get("added")
         x.update(project_info(e["path"]))
+        x["pic"] = bool(x.get("thumb"))
         out.append(x)
     stacks = [{"id": k["id"], "name": k["name"], "added": k.get("added"), "parent": stack_parent(d, k), "folders": k["folders"],
                "ids": [x["id"] for x in out if x["stack"] == k["id"]]} for k in d["stacks"]]
@@ -2854,8 +3066,169 @@ def tab_watch():
     H.srv.shutdown()
 
 
+def clip_uses(root, rel):
+    """Who plays this file: {"edits": the versions whose timeline has it, "builds": the compositions made with it}."""
+    out = {"edits": [], "builds": []}
+    for comp, e in ((notes_of(root) or {}).get("edits") or {}).items():
+        if not isinstance(e, dict):
+            continue
+        ns = {k for k, m in clean_media(e.get("media")).items() if m["file"] == rel}
+        segs = [x for x in e.get("segments") or [] if isinstance(x, dict) and isinstance(x.get("in"), (int, float))]
+        if any(str(int(x["in"] // CLIP_AT)) in ns for x in segs) or any(isinstance(x, dict) and x.get("kind") == "clip" and x.get("file") == rel for x in e.get("sfx") or []):
+            out["edits"].append(re.sub(r"^(Video|Render): ", "", str(e.get("label") or comp)))
+    name = rel.split("/")[-1]
+    names = {name, quote(name), html.escape(name)}
+    if find_video(root)[0] == "studio":
+        proj = os.path.join(root, "Project")
+        for at, dirs, files in os.walk(proj):
+            dirs[:] = [] if at.count(os.sep) - proj.count(os.sep) >= 3 else [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".") and d.casefold() not in {n.casefold() for n in PRIVATE_NAMES}]
+            for f in files:
+                if f.endswith(".html"):
+                    try:
+                        with open(os.path.join(at, f), encoding="utf-8", errors="replace") as fh:
+                            text = fh.read(2_000_000)
+                    except OSError:
+                        continue
+                    if any(n in text for n in names):
+                        out["builds"].append(os.path.relpath(os.path.join(at, f), proj))
+    out["builds"] = out["builds"][:20]
+    return out
+
+
+def on_disk(path):
+    """Wait until a file or folder is really written to its drive, not only on its way there."""
+    try:
+        fd = os.open(path, os.O_RDONLY if os.name != "nt" else os.O_RDWR)
+    except OSError:
+        if os.path.isdir(path):   # Windows can't open folders
+            return
+        raise
+    try:
+        if sys.platform == "darwin":
+            import fcntl
+            try:
+                fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
+                return
+            except OSError:
+                pass   # not every drive can: the plain way
+        try:
+            os.fsync(fd)
+        except OSError:
+            if not os.path.isdir(path):
+                raise
+    finally:
+        os.close(fd)
+
+
+def same_bytes(a, b):
+    with open(a, "rb") as x, open(b, "rb") as y:
+        while True:
+            p, q = x.read(1 << 22), y.read(1 << 22)
+            if p != q:
+                return False
+            if not p:
+                return True
+
+
+def move_file(src, folder):
+    """Move a file into a folder under its own name (a taken name gets a number), never over another file. Returns its new path."""
+    stem, ext = os.path.splitext(os.path.basename(src))
+    os.makedirs(folder, exist_ok=True)
+    out, k = os.path.join(folder, stem + ext), 2
+    while True:   # hold the name with an empty file, so nothing else can take it
+        try:
+            os.close(os.open(out, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            break
+        except FileExistsError:
+            out = os.path.join(folder, f"{stem} {k}{ext}"); k += 1
+    part = os.path.join(folder, f".cutnote-{uuid.uuid4().hex[:8]}.part")
+    try:
+        if os.stat(src).st_dev == os.stat(folder).st_dev:
+            os.replace(src, out)
+            return out
+        size = os.path.getsize(src)   # another drive: a whole copy first, and only then the original goes
+        if size > shutil.disk_usage(folder).free - 200 * 1024 * 1024:
+            raise OSError("not enough space on that drive")
+        was = os.stat(src)
+        shutil.copy2(src, part)
+        on_disk(part)
+        now = os.stat(src)
+        if (now.st_size, now.st_mtime_ns) != (was.st_size, was.st_mtime_ns) or not same_bytes(src, part):
+            raise OSError("the copy didn't match, so it stayed where it was")
+        os.replace(part, out)
+        on_disk(folder)
+    except BaseException:
+        for f in (part, out):
+            try:
+                if os.path.exists(f) and (f == part or os.path.getsize(f) == 0):
+                    os.remove(f)
+            except OSError:
+                pass
+        raise
+    try:
+        os.remove(src)
+    except OSError as ex:
+        raise OSError(f"it was copied, but the original couldn't be taken away: {ex.strerror or ex}")
+    return out
+
+
+def clip_action(body):
+    """Right-click on a video or picture: show it in the file manager, move it to another project, or send it to the Trash."""
+    do, pid, rel = body.get("do"), str(body.get("id") or ""), clip_rel(body.get("file"))
+    path = H.st.video if pid == pid_of(H.st.video) else (hub_find(pid) or {}).get("path")
+    if not path or not os.path.isdir(path):
+        return 404, {"error": "That project's folder isn't there any more"}
+    layout, root = find_video(path)
+    real = os.path.realpath(root)
+    here = os.path.join(root, *rel.split("/")) if rel else ""
+    full = os.path.realpath(here) if rel else ""
+    if rel and do in ("trash", "move") and os.path.islink(here) and under(os.path.realpath(os.path.dirname(here)), real):
+        return 409, {"error": "That's a link to a file kept somewhere else: change it in your file manager"}
+    # (the folder itself may sit anywhere the person opened it; inside it, nothing private)
+    if not rel or not under(full, real) or not os.path.isfile(full) or {x.casefold() for x in os.path.relpath(full, real).split(os.sep) + rel.split("/")} & {n.casefold() for n in PRIVATE_NAMES}:
+        return 404, {"error": "That file isn't in this project any more"}
+    if do == "uses":
+        return 200, clip_uses(root, rel)
+    if do == "reveal":
+        cmd = ["open", "-R", here] if sys.platform == "darwin" else ["explorer", "/select,", os.path.normpath(here)] if os.name == "nt" else ["xdg-open", os.path.dirname(here)]
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return 200, {"ok": True}
+    if do not in ("trash", "move"):
+        return 400, {"error": "unknown action"}
+    if full != os.path.join(real, *rel.split("/")):
+        return 409, {"error": "That's a link to a file kept somewhere else: change it in your file manager"}
+    if layout == "studio" and rel.split("/")[0].casefold() == "project":
+        return 409, {"error": "That file is part of the built video, so it stays in Project"}
+    if exporting():
+        return 409, {"error": "A video is exporting: wait for that to finish and try again"}
+    try:
+        if do == "trash":
+            move_to_trash(full)
+            return 200, {"ok": True}
+        x = hub_find(str(body.get("to") or ""))
+        if not x or not x.get("exists"):
+            return 404, {"error": "That project's folder isn't there any more"}
+        to = find_video(x["path"])[1]
+        if os.path.realpath(to) == real:
+            return 409, {"error": "It's already in that project"}
+        parts = rel.split("/")   # an export stays an export (same folder), anything else becomes footage
+        folder = os.path.join(to, *parts[:-1]) if parts[0].casefold() in ("exports", "drafts") else os.path.join(to, "Footage")
+        rf = os.path.realpath(folder)
+        if not under(rf, os.path.realpath(to)) or {p.casefold() for p in os.path.relpath(rf, os.path.realpath(to)).split(os.sep)} & {n.casefold() for n in PRIVATE_NAMES}:
+            return 409, {"error": "That project's folder is a link to somewhere else"}
+        new = move_file(full, rf)
+        return 200, {"ok": True, "file": os.path.relpath(new, os.path.realpath(to)).replace(os.sep, "/"), "name": x["name"]}
+    except Exception as ex:
+        return 500, {"error": f"Couldn't {'move' if do == 'move' else 'delete'} it: {getattr(ex, 'strerror', None) or ex}"[:240]}
+    finally:
+        H.st.sig = None
+        HUB_CHANGES[0] += 1
+
+
 def hub_action(body):
     act = body.get("action")
+    if act == "clip":
+        return clip_action(body)
     if act == "pick":
         p = pick_folder("Choose a folder of projects" if body.get("prompt") == "roots" else "Choose where new projects go")
         return 200, {"path": p}

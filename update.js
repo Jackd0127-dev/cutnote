@@ -302,7 +302,7 @@
     try { v = await fetch(`/api/version?page=${PAGE}${inHub() ? "&hub=1" : ""}`, { cache: "no-store" }).then(r => r.json()); } catch { return; }   // down: try again
     if (!boot) { boot = v.boot; proj = v.project; return; }
     const hub = window.CutnoteHub || {};
-    if (v.boot !== boot && !hub.trashing && !(hub.left === v.boot && inHub())) {   // left: the video that was open was deleted here, so stay in the Hub
+    if (v.boot !== boot && !hub.trashing && !hub.opening && !(hub.left === v.boot && inHub())) {   // left: the video that was open was deleted here, so stay in the Hub. opening: this page is already on its way to the new one
       // another tab switched project in the Hub: open the new one from the start; otherwise come back to the same moment
       if (v.project === proj) { try { sessionStorage.setItem(resumeKey, JSON.stringify({ comp: S.comp && S.comp.id, t: S.t, playing: !!S.playing })); } catch {} }
       if (inHub()) location.reload(); else location.replace(location.pathname);

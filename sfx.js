@@ -169,6 +169,7 @@
     au.pause(); if (raf) cancelAnimationFrame(raf); raf = 0;
     const f = cur; cur = null; if (f) mark(f, false);
   }
+  SX.stop = stopPreview;
   function preview(id) {
     if (cur === id) { stopPreview(); return; }
     stopPreview();
