@@ -305,6 +305,7 @@
       location.replace(location.pathname + (document.body.classList.contains("hub-on") ? "#hub" : ""));
     }
   }, 3000);
+  addEventListener("pagehide", () => { try { fetch("/api/version?bye=1", { keepalive: true }).catch(() => {}); } catch {} });   // so the Hub in another tab knows this one closed
   try {
     const r = JSON.parse(sessionStorage.getItem(resumeKey) || "null");
     if (r) {

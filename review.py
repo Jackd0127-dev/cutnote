@@ -31,19 +31,27 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = next((d for d in (os.environ.get("CUTNOTE_LIBRARY"), os.path.join(HERE, "library"),
                         os.path.normpath(os.path.join(HERE, "..", "..", "library"))) if d and os.path.isdir(d)),
            os.path.join(HERE, "library"))
-VERSION = "2.8.0"
+VERSION = "2.9.0"
 # updates: the published version.json on the main branch says what the newest version is and what changed
 REPO = "Jackd0127-dev/cutnote"
 UPDATE_URL = os.environ.get("CUTNOTE_UPDATE_URL", f"https://raw.githubusercontent.com/{REPO}/main/version.json")
 SETTINGS = os.path.join(os.path.expanduser(os.environ.get("CUTNOTE_CONFIG", "~/.config/cutnote")), "settings.json")
 CHECK_EVERY = 6 * 3600
 BOOT = f"{os.getpid()}-{time.time():.3f}"   # changes whenever the server (re)starts, so open pages know to reload
+MEDIA_PIECE = 1 << 20
 VIDEO_EXTS = (".mp4", ".mov", ".m4v", ".webm")
+STILL_EXTS = (".jpg", ".jpeg", ".png", ".webp")
 PRIVATE_NAMES = ("Keys", "private")
 SKIP_DIRS = {"node_modules", ".git", "snap", "s1", "s2", "s3", "qa-trial1", "qa-trial2", "qa-trial3", "Drafts"}
 LOCK = threading.Lock()
 MEDIA_LOCKS = {}
 EXPORTS = {}   # comp id -> job status dict
+
+
+def exporting():
+    return any(j.get("state") == "running" for j in list(EXPORTS.values()))
+
+
 # music the assistant picked for a video: audio files in <opened folder>/Music, described (optionally) by Music/music.json
 MUSIC_DIR = "Music"
 AUDIO_EXTS = (".mp3", ".m4a", ".wav", ".ogg", ".aac")
@@ -59,7 +67,7 @@ def find_video(start):
     """('studio', video folder) when a Project/ folder sits at or above start, else ('folder', root)."""
     p = os.path.abspath(start)
     root = p if os.path.isdir(p) else os.path.dirname(p)
-    while p != "/":
+    while p != os.path.dirname(p):   # up to the top of the drive
         if os.path.isdir(os.path.join(p, "Project")):
             return "studio", p
         p = os.path.dirname(p)
@@ -491,6 +499,8 @@ class State:
         if comp not in {c["id"] for c in self.comps() if c["kind"] == "video"}:
             return 404, {"error": "not a video in this folder"}
         with LOCK:
+            if UPD.state in ("updating", "restarting"):
+                return 409, {"error": "Cutnote is updating: export again in a moment"}
             j = EXPORTS.get(comp)
             if j and j["state"] == "running":
                 return 200, self.export_status(comp)
@@ -1297,7 +1307,12 @@ class H(BaseHTTPRequestHandler):
     def do_HEAD(self):
         self.do_GET()
 
+    last = seen = time.time()   # any request; a page asking for the version (so it is open)
+
     def do_GET(self):
+        ask = self.headers.get("X-Cutnote-Ask") == "1"   # another Cutnote asking what is open here
+        if not ask:
+            H.last = time.time()
         st = self.st
         u = urlparse(self.path)
         path = unquote(u.path)
@@ -1312,17 +1327,24 @@ class H(BaseHTTPRequestHandler):
             with open(os.path.join(HERE, path[1:]), "rb") as f:
                 return self.send(200, f.read(), "text/javascript; charset=utf-8")
         if path == "/api/version":
-            return self.jsend({"version": VERSION, "boot": f"{BOOT}/{H.gen}", "project": pid_of(st.video)})
+            if not ask:   # a page that closes says so; any other page still open here asks again within a minute or so
+                H.seen = min(H.seen, time.time() - PAGE_GONE + 70) if q.get("bye") else time.time()
+            return self.jsend({"version": VERSION, "boot": f"{BOOT}/{H.gen}", "project": pid_of(st.video), "idle": round(time.time() - H.seen, 1)})
         if path == "/hub.js":
             with open(os.path.join(HERE, "hub.js"), "rb") as f:
                 return self.send(200, f.read(), "text/javascript; charset=utf-8")
         if path.startswith("/api/hub") and not self.loopback():
             return self.send(403, "the Hub only works on this computer")
         if path == "/api/hub":
-            return self.jsend(hub_list(st.video))
+            got = hub_last(st.video) if q.get("last") else None
+            if not got:
+                got = hub_list(st.video)
+                hub_warm()
+            return self.jsend(got)
         if path == "/api/hub/thumb":
-            x = hub_find(q.get("id", [""])[0])
-            t = hub_thumb(x["path"]) if x and x.get("exists") else None
+            pid = q.get("id", [""])[0]
+            at = (HUB_CACHE.get("paths") or {}).get(pid) or (hub_find(pid) or {}).get("path")
+            t = hub_thumb(at) if at and os.path.isdir(at) else None
             return self.file(t) if t else self.send(404, "no picture")
         if path == "/api/update":
             if q.get("check"):
@@ -1512,6 +1534,10 @@ class H(BaseHTTPRequestHandler):
                     start = int(m.group(1))
                     if m.group(2):
                         end = min(int(m.group(2)), size - 1)
+                    elif ctype.startswith(("video/", "audio/")):
+                        # "the rest of it": send a piece and let the player ask for the next. A browser opens only six connections
+                        # to a server, and a few paused videos holding theirs open would leave the Hub waiting for ever.
+                        end = min(start + MEDIA_PIECE, size) - 1
                 elif m.group(2):
                     start = max(0, size - int(m.group(2)))
                 if start >= size:
@@ -1554,6 +1580,12 @@ class H(BaseHTTPRequestHandler):
 PROJECTS = os.path.join(os.path.dirname(SETTINGS), "projects.json")
 THUMBS = os.path.join(os.path.dirname(SETTINGS), "thumbs")
 HUB_LOCK = threading.Lock()
+HUB_BUILD = threading.Lock()
+HUB_LAST = os.path.join(os.path.dirname(SETTINGS), "hub-last.json")
+NO_PICTURE = set()   # projects with no video or image to make a card picture from (looked at again after every list)
+BAD_THUMBS = set()   # files ffmpeg could make nothing of, so they are not tried again until they change
+WARMING = threading.Lock()
+THUMB_JOBS = threading.Semaphore(3)   # ffmpeg runs at once
 CONTENT_HOME = os.environ.get("CUTNOTE_CONTENT_URL", "https://content.novasagency.com")   # Content OS: where finished videos are planned and posted
 MEDIA_EXTS = VIDEO_EXTS + (".mkv", ".avi", ".mp3", ".wav", ".m4a", ".aac", ".png", ".jpg", ".jpeg", ".heic", ".webp", ".gif")
 
@@ -1678,10 +1710,12 @@ class hub_file_lock:
                 self.fh.close()
         finally:
             HUB_LOCK.release()
+        HUB_CHANGES[0] += 1   # a list being built right now is already out of date
         HUB_CACHE.clear()
 
 
 HUB_CACHE = {}
+HUB_CHANGES = [0]
 
 
 def hub_save(d):
@@ -1752,10 +1786,22 @@ def hub_scan_roots(roots, limit=3000, depth=4):
                 dirs[:] = []
             dirs[:] = [x for x in dirs if not x.startswith(".") and x not in SKIP_DIRS and x not in ("Footage", "Exports", "B-roll", "node_modules")
                        and x.casefold() not in {n.casefold() for n in PRIVATE_NAMES} and not os.path.islink(os.path.join(root, x))]
+    above = folders_above(found)
     for t in sorted(set(tagged), key=len, reverse=True):
-        if not any(f != t and under(f, t) for f in found):
+        if t not in above:
             found.append(t)
+            above |= folders_above([t])
     return found
+
+
+def folders_above(paths):
+    out = set()
+    for p in paths:
+        p = os.path.dirname(p)
+        while p not in out:
+            out.add(p)
+            p = os.path.dirname(p)
+    return out
 
 
 def project_info(path):
@@ -1804,9 +1850,9 @@ def project_info(path):
 
 
 def thumb_source(path):
-    """A video to take the card picture from: footage first, then exports, then anything near the top."""
+    """What to take the card picture from: a video (footage first, then exports, then anything near the top), else a still image."""
     layout, video = find_video(path)
-    for sub in ("Footage", "Exports", ""):
+    for sub, exts in (("Footage", VIDEO_EXTS), ("Exports", VIDEO_EXTS), ("", VIDEO_EXTS), ("Exports", STILL_EXTS), ("", STILL_EXTS)):
         d = os.path.join(video, sub) if sub else video
         if not os.path.isdir(d):
             continue
@@ -1814,7 +1860,7 @@ def thumb_source(path):
             dirs[:] = sorted(x for x in dirs if not x.startswith(".") and x.casefold() not in {k.casefold() for k in PRIVATE_NAMES} and x not in ("Drafts", "node_modules"))
             if root.count(os.sep) - d.count(os.sep) >= 2:
                 dirs[:] = []
-            vids = sorted(f for f in files if f.lower().endswith(VIDEO_EXTS))
+            vids = sorted(f for f in files if f.lower().endswith(exts) and not f.startswith("."))
             if vids:
                 return os.path.join(root, vids[0])
     return None
@@ -1823,19 +1869,34 @@ def thumb_source(path):
 def hub_thumb(path):
     src = thumb_source(path)
     if not src:
+        if os.path.isdir(path):
+            NO_PICTURE.add(path)
         return None
+    NO_PICTURE.discard(path)
     import hashlib
     key = hashlib.sha1(f"{src}|{os.path.getmtime(src)}".encode()).hexdigest()[:16]
     out = os.path.join(THUMBS, key + ".jpg")
-    if not os.path.isfile(out):
+    if not os.path.isfile(out) and key not in BAD_THUMBS:
         os.makedirs(THUMBS, exist_ok=True)
-        tmp = out + ".tmp.jpg"
-        for at in ("1", "0"):
-            subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-ss", at, "-i", src, "-frames:v", "1",
-                            "-vf", "scale=480:480:force_original_aspect_ratio=increase", "-q:v", "4", tmp], capture_output=True, timeout=30)
-            if os.path.isfile(tmp) and os.path.getsize(tmp) > 0:
-                os.replace(tmp, out)
-                break
+        tmp = f"{out}.{os.getpid()}-{threading.get_ident()}.tmp.jpg"
+        ran = None
+        with THUMB_JOBS:
+            for at in ("0",) if src.lower().endswith(STILL_EXTS) else ("1", "0"):
+                if os.path.isfile(out):
+                    break   # someone else just made it
+                try:
+                    ran = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-ss", at, "-i", src, "-frames:v", "1",
+                                    "-vf", "scale=480:480:force_original_aspect_ratio=increase", "-q:v", "4", tmp], capture_output=True, timeout=30)
+                except (OSError, subprocess.TimeoutExpired):
+                    ran = None
+                    break
+                if os.path.isfile(tmp) and os.path.getsize(tmp) > 0:
+                    os.replace(tmp, out)
+                    break
+        if os.path.isfile(tmp):
+            os.remove(tmp)
+        if not os.path.isfile(out) and ran and ran.returncode and os.path.isfile(src):   # not when the drive or ffmpeg was away
+            BAD_THUMBS.add(key)
     return out if os.path.isfile(out) else None
 
 
@@ -1846,6 +1907,8 @@ def trash_refusal(path):
     home = os.path.realpath(os.path.expanduser("~"))
     under = lambda a, b: a == b or a.startswith(b.rstrip(os.sep) + os.sep)   # a is inside b (or is b)
     d = hub_load()
+    if any(s["project"] == pid_of(path) and s["idle"] < PAGE_GONE for s in other_servers()):
+        return "It's open in another tab: close that tab, wait a minute and try again"
     keep = [os.path.realpath(H.st.video), home] + [os.path.realpath(r) for r in d["roots"]]
     keep += [os.path.realpath(p.get("path", "")) for p in d["projects"] if os.path.realpath(p.get("path", "")) != rp]
     if os.path.ismount(rp) or rp.count(os.sep) < 3 or private_path(rp):
@@ -1915,13 +1978,70 @@ def clean_name(n):
 
 
 def hub_list(current, fresh=True):
-    """fresh=False reuses a list made in the last few seconds (thumbnails and actions look projects up by id)."""
+    """fresh=False reuses a list made in the last few seconds (actions look projects up by id). Only one list is built at a time:
+    whoever asked while it was being built waits, then shares the next one."""
+    asked = time.time()
+    with HUB_BUILD:
+        c = HUB_CACHE.get("list")
+        if c and c[0] == current and c[3] == HUB_CHANGES[0] and (c[1] >= asked or (not fresh and asked - c[1] < 8)):
+            return c[2]
+        began, change = time.time(), HUB_CHANGES[0]
+        out = _hub_list(current)
+        HUB_CACHE["list"] = (current, began, out, change)
+        HUB_CACHE["paths"] = {x["id"]: x["path"] for x in out["projects"]}
+        try:
+            text = json.dumps(dict(out, madeBy=VERSION))
+            if text != HUB_CACHE.get("saved"):
+                os.makedirs(os.path.dirname(HUB_LAST), exist_ok=True)
+                tmp = f"{HUB_LAST}.{os.getpid()}.tmp"
+                with open(tmp, "w") as fh:
+                    fh.write(text)
+                os.replace(tmp, HUB_LAST)
+                HUB_CACHE["saved"] = text
+        except OSError:
+            pass
+        return out
+
+
+def hub_last(current):
+    """The last list made, straight away, so the Hub opens full while a fresh one is read from the disk. None if there isn't one."""
     c = HUB_CACHE.get("list")
-    if not fresh and c and c[0] == current and time.time() - c[1] < 8:
-        return c[2]
-    out = _hub_list(current)
-    HUB_CACHE["list"] = (current, time.time(), out)
-    return out
+    out = c[2] if c else None
+    if out is None:
+        try:
+            with open(HUB_LAST) as fh:
+                out = json.load(fh)
+        except (OSError, ValueError):
+            return None
+        if not isinstance(out, dict) or out.get("madeBy") != VERSION or not isinstance(out.get("projects"), list):
+            return None
+    rp = os.path.realpath(current)
+    ps = [dict(x, current=os.path.realpath(x["path"]) == rp) for x in out["projects"]]
+    return dict(out, projects=ps, stale=True) if any(x["current"] for x in ps) else None
+
+
+def hub_warm():
+    """Makes the missing card pictures in the background, one at a time and one pass at a time, so scrolling doesn't wait for them."""
+    paths = list((HUB_CACHE.get("paths") or {}).values())
+    if not WARMING.acquire(blocking=False):
+        return
+
+    def run():
+        try:
+            for path in paths:   # quick: which ones have nothing to show, so stacks pick others for their covers
+                try:
+                    NO_PICTURE.add(path) if os.path.isdir(path) and not thumb_source(path) else NO_PICTURE.discard(path)
+                except OSError:
+                    pass
+            for path in paths:
+                try:
+                    if os.path.isdir(path) and path not in NO_PICTURE:
+                        hub_thumb(path)
+                except Exception:
+                    pass
+        finally:
+            WARMING.release()
+    threading.Thread(target=run, daemon=True).start()
 
 
 def _hub_list(current):
@@ -1933,11 +2053,13 @@ def _hub_list(current):
     stack_at = stack_finder(d)
     # a stack's own folders are scanned too: they can sit deeper than a watched folder's scan goes
     scanned = set(hub_scan_roots(d["roots"]) + hub_scan_roots([f for k in d["stacks"] for f in k["folders"]], depth=2))
-    holders = {p for p in scanned if not os.path.isdir(os.path.join(p, "Project")) and any(o != p and under(o, p) for o in scanned)}   # tagged folders full of projects
+    above = folders_above(scanned)
+    holders = {p for p in scanned if p in above and not os.path.isdir(os.path.join(p, "Project"))}   # tagged folders full of projects
     for p in sorted(scanned - holders):
         rp = os.path.realpath(p)
         if rp not in hidden and rp not in listed:
             entries.append({"path": p, "name": os.path.basename(p), "found": True})
+    cur = os.path.realpath(current)
     for e in entries:
         rp = os.path.realpath(e.get("path", ""))
         if rp in seen or not e.get("path"):
@@ -1945,10 +2067,11 @@ def _hub_list(current):
         seen.add(rp)
         x = {"id": pid_of(e["path"]), "path": e["path"], "name": e.get("name") or os.path.basename(e["path"]),
              "folder": os.path.basename(e["path"]), "added": e.get("added"), "opened": e.get("opened"), "found": bool(e.get("found")),
-             "current": rp == os.path.realpath(current), "content": e.get("content")}
+             "current": rp == cur, "content": e.get("content")}
         k = stack_at(e["path"])
         x["stack"] = k["id"] if k else None
         x["stage"] = project_stage(e["path"])
+        x["pic"] = e["path"] not in NO_PICTURE
         x.update(project_info(e["path"]))
         out.append(x)
     stacks = [{"id": k["id"], "name": k["name"], "added": k.get("added"), "parent": stack_parent(d, k), "folders": k["folders"],
@@ -2030,6 +2153,98 @@ def hub_stack(act, body):
         return 200, {"ok": True}
 
 
+# A server shows one project, so a project opened in its own browser tab gets its own server on the next free port.
+# Every running server leaves its port number in this folder, so they can ask each other what is open.
+OPEN_DIR = os.path.join(os.path.dirname(SETTINGS), "open")
+TABS_LOCK = threading.Lock()
+TAB_IDLE = 12 * 60   # minutes awake without a request (its tab was closed) before such a server ends itself
+PAGE_GONE = 150   # seconds without a page asking: a page asks every 3 seconds, or about once a minute in a background tab
+
+
+class Server(ThreadingHTTPServer):
+    allow_reuse_address = os.name != "nt"   # on Windows that would let two servers share one port
+
+
+def other_servers():
+    """What the other running Cutnotes on this computer show: [{port, project, version, idle}]."""
+    import http.client
+    out = []
+    try:
+        ports = [int(x) for x in os.listdir(OPEN_DIR) if x.isdigit()]
+    except OSError:
+        return out
+    for port in ports:
+        if port == H.port:
+            continue
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=2)   # straight there, never through a proxy
+        try:
+            c.request("GET", "/api/version", headers={"X-Cutnote-Ask": "1"})
+            d = json.loads(c.getresponse().read(10_000))
+            out.append({"port": port, "project": d["project"], "version": d["version"], "idle": float(d["idle"])})
+        except ConnectionRefusedError:   # it has ended
+            try:
+                os.remove(os.path.join(OPEN_DIR, str(port)))
+            except OSError:
+                pass
+        except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+            pass
+        finally:
+            c.close()
+    return out
+
+
+def tab_port(pid, path):
+    """The port of a server showing this project: this one, one already running for it, or a new one."""
+    if pid == pid_of(H.st.video):
+        return H.port
+    with TABS_LOCK:
+        for s in other_servers():
+            if s["project"] == pid and s["version"] == VERSION:
+                return s["port"]
+        fd, log = tempfile.mkstemp(prefix="cutnote-tab-")
+        try:
+            with os.fdopen(fd, "wb") as out:
+                proc = subprocess.Popen([sys.executable, "-u", os.path.abspath(__file__), path, "--port", str(H.port + 1), "--no-open", "--tab"],
+                                        stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True,
+                                        env=dict(os.environ, PYTHONIOENCODING="utf-8"))   # names in any language, on Windows too
+            until = time.time() + 20
+            while time.time() < until:
+                with open(log, encoding="utf-8", errors="replace") as fh:
+                    text = fh.read()
+                m = re.search(r"^\s*http://localhost:(\d+)/", text, re.M)
+                if m:
+                    return int(m.group(1))
+                if proc.poll() is not None:
+                    raise RuntimeError((text.strip().splitlines() or ["Couldn't open it"])[-1][:200])
+                time.sleep(.03)
+            proc.kill()
+            raise RuntimeError("It took too long to open")
+        finally:
+            try:
+                os.remove(log)
+            except OSError:
+                pass   # Windows keeps it while the server runs
+
+
+def tab_watch():
+    """A tab's own server: ends itself long after its tab was closed, and moves to a new version with the main one."""
+    idle, seen, newer = 0, H.last, 0
+    while idle < TAB_IDLE * 6:   # counted in steps, not by the clock, so a night asleep doesn't end it
+        time.sleep(10)
+        idle, seen = (idle + 1, seen) if H.last == seen and not exporting() else (0, H.last)
+        try:
+            with open(os.path.abspath(__file__), encoding="utf-8") as f:
+                m = re.search(r'^VERSION = "([0-9.]+)"', f.read(), re.M)
+            newer = newer + 1 if m and m.group(1) != VERSION else 0
+        except OSError:
+            newer = 0
+        if newer > 1:   # twice in a row, so every file of the update is in place
+            with LOCK:   # no export can start in between; one that is running finishes first
+                if not exporting():
+                    restart()
+    H.srv.shutdown()
+
+
 def hub_action(body):
     act = body.get("action")
     if act == "pick":
@@ -2097,6 +2312,13 @@ def hub_action(body):
         H.gen += 1
         hub_add(x["path"], opened=True)
         return 200, {"ok": True}
+    if act == "tab":
+        if not x["exists"]:
+            return 409, {"error": "Its folder is missing (is the drive connected?)"}
+        try:
+            return 200, {"port": tab_port(pid_of(x["path"]), x["path"])}
+        except (OSError, RuntimeError) as ex:
+            return 409, {"error": str(ex) or "Couldn't open it"}
     if act == "content":   # link this project to its page in Content OS (empty removes the link)
         u = str(body.get("url") or "").strip()
         if u and not clean_url(u):
@@ -2254,10 +2476,14 @@ class Updater:
         with self.lock:
             if self.state in ("updating", "restarting"):
                 return False, "Already updating"
+            with LOCK:   # an export either started before this, or waits for the update
+                if exporting():
+                    return False, "An export is running: update when it has finished"
+                before, self.state = self.state, "updating"
             can, why = self.install()
             if not can:
+                self.state = before
                 return False, why
-            self.state = "updating"
             if self.route() == "files":
                 try:
                     update_files()
@@ -2366,18 +2592,18 @@ def update_files():
 
 
 def restart():
-    """Run the (updated) review.py again in this process, same folder and port, without opening another tab."""
-    args = [a for a in sys.argv]
-    if "--no-open" not in args:
-        args.append("--no-open")
-    if H.port and "--port" not in args:
-        args += ["--port", str(H.port)]
+    """Run the (updated) review.py again in this process, same project and port, without opening another tab."""
+    folder = H.st.video if H.gen else H.args.folder   # the Hub may have opened another project since it started
+    args = [sys.argv[0], folder, "--port", str(H.port), "--host", H.args.host, "--no-open"] + (["--tab"] if H.args.tab else [])
     sys.stdout.flush()
     try:
         if H.srv:
             H.srv.server_close()
     except OSError:
         pass
+    if os.name == "nt":   # execv there splits folder names at their spaces
+        subprocess.Popen([sys.executable] + args)
+        os._exit(0)
     os.execv(sys.executable, [sys.executable] + args)
 
 
@@ -2439,18 +2665,19 @@ def main():
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--version", action="version", version=f"review {VERSION}")
     ap.add_argument("--no-open", action="store_true")
+    ap.add_argument("--tab", action="store_true", help=argparse.SUPPRESS)   # started by the Hub for one browser tab
     a = ap.parse_args()
     st = State(*find_video(a.folder))
-    H.st = st
+    H.st, H.args = st, a
     H.gen = 0
     try:
         hub_add(st.video, opened=True)
     except OSError:
         pass
     srv = None
-    for port in range(a.port, a.port + 20):
+    for port in range(a.port, a.port + 60):
         try:
-            srv = ThreadingHTTPServer((a.host, port), H)
+            srv = Server((a.host, port), H)
             break
         except OSError:
             continue
@@ -2464,13 +2691,25 @@ def main():
         print("  warning: HyperFrames player not found; run `npx hyperframes --version` once")
     H.srv, H.port = srv, srv.server_address[1]
     H.local = a.host in ("127.0.0.1", "localhost", "::1")
-    if os.environ.get("CUTNOTE_NO_UPDATE_CHECK") != "1":
+    if a.tab:
+        threading.Thread(target=tab_watch, daemon=False).start()
+    elif os.environ.get("CUTNOTE_NO_UPDATE_CHECK") != "1":   # the main server keeps the files up to date
         threading.Thread(target=UPD.loop, daemon=True).start()
     if not a.no_open:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
+    mark = os.path.join(OPEN_DIR, str(H.port))
+    try:
+        os.makedirs(OPEN_DIR, exist_ok=True)
+        open(mark, "w").close()
+    except OSError:
+        pass
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
+        pass
+    try:
+        os.remove(mark)
+    except OSError:
         pass
 
 
