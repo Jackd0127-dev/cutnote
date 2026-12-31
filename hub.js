@@ -127,6 +127,21 @@
   .hb-more, .hb-cos { position: absolute; z-index: 3; top: 9px; width: 30px; height: 30px; border-radius: 9px; border: 0; display: grid; place-items: center; background: rgba(255,255,255,.94); color: #111;
     cursor: pointer; opacity: 0; transform: translateY(-4px); transition: opacity .25s, transform .35s cubic-bezier(.22,1,.36,1), background .15s; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
   .hb-more { right: 9px; } .hb-cos { right: 45px; transition-delay: .03s; text-decoration: none; }
+  .hb-play { position: absolute; z-index: 3; top: 9px; left: 9px; width: 30px; height: 30px; padding: 0; border-radius: 9px; border: 0; display: grid; place-items: center; background: rgba(255,255,255,.94); color: #111;
+    cursor: pointer; opacity: 0; transform: translateY(-4px); transition: opacity .25s, transform .35s cubic-bezier(.22,1,.36,1), background .15s, scale .15s; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+  .hb-play::after { content: ""; position: absolute; inset: -5px; }   /* easier to hit, without covering the picture */
+  .hb-play svg { width: 14px; height: 14px; margin-left: 2px; }
+  .hb-play:hover { background: var(--accent); color: var(--accent-ink); } .hb-play:active { scale: .96; }
+  .hb-card:hover .hb-play, .hb-play:focus-visible { opacity: 1; transform: none; }
+  .hb-card .hb-badge.cur { transition: transform .35s cubic-bezier(.22,1,.36,1); } .hb-card:hover .hb-badge.cur, .hb-card:has(.hb-play:focus-visible) .hb-badge.cur { transform: translateX(36px); }
+  @media (hover: none) { .hb-play { opacity: 1; transform: none; } .hb-card .hb-badge.cur { transform: translateX(36px); } }
+  .hb-dlg.pv { width: auto; min-width: min(340px, calc(100vw - 24px)); max-width: min(1080px, calc(100vw - 24px)); padding: 14px; overflow: hidden; }
+  .pv .pvtop { padding: 2px 40px 12px 4px; width: 0; min-width: 100%; box-sizing: border-box; } .pv .pvtop h3 { padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .pv .pvtop p { margin: 0; color: var(--dim); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .pv .pvbox { position: relative; display: grid; place-items: center; min-height: 180px; border-radius: 10px; overflow: hidden; background: #000; }
+  .pv video { display: block; max-width: 100%; max-height: calc(100dvh - 190px); outline: none; }
+  .pv .pvno { position: absolute; inset: 0; display: grid; place-content: center; padding: 20px; text-align: center; color: #fff; font-size: 13px; line-height: 1.45; background: rgba(0,0,0,.72); }
+  .pv .pvbar { display: flex; gap: 8px; align-items: center; margin-top: 12px; width: 0; min-width: 100%; } .pv .pvbar select { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--ink); font-family: inherit; font-size: 12.5px; font-weight: 600; }
+  .pv .pvbar .hb-btn { flex: none; margin-left: auto; }
   .hb-more:hover, .hb-cos:hover { background: #fff; }
   .hb-card:hover .hb-more, .hb-card:hover .hb-cos, .hb-more[aria-expanded="true"], .hb-more[aria-expanded="true"] ~ .hb-cos { opacity: 1; transform: none; }
   .hb-more svg { width: 15px; height: 15px; } .hb-cos svg { width: 17px; height: 17px; }
@@ -345,7 +360,7 @@
   @media (max-width: 720px) { #hub .hb-search { display: none; } #hub .hb-top .lbl { display: none; } #hub .hb-top .hb-btn:not(.primary) { padding: 0 10px; } #hub .hb-stacks { grid-template-columns: 1fr; } }
   @media (max-width: 520px) { #hub .hb-top .lbl2 { display: none; } #hub .hb-top .hb-btn.primary { padding: 0 10px; } #hub .hb-top { gap: 6px; padding-right: 12px; }
     #hub .hb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .hb-open { min-width: 0; padding: 0 16px; } #hub .hb-stack { gap: 12px; } }
-  @media (prefers-reduced-motion: reduce) { #hub, .hb-card, .hb-stack, .hb-view, .hb-dlg, .hb-modal, #hub .hb-pill, .mk-hub .mk-t, .mk-hub .mk-c, .ns-card, .hb-fan i, .ns-ck, .ns-ck svg, .hb-pic img, .hb-fan i img, #hub .hb-stpill, .hb-st, .hb-dot, .hb-new i, .hb-new i svg, .hb-btn, .hb-more, .hb-glow, #hub .hb-search, #hub .hb-top { transition: none !important; animation: none !important; } }`;
+  @media (prefers-reduced-motion: reduce) { #hub, .hb-card, .hb-stack, .hb-view, .hb-dlg, .hb-modal, #hub .hb-pill, .mk-hub .mk-t, .mk-hub .mk-c, .ns-card, .hb-fan i, .ns-ck, .ns-ck svg, .hb-pic img, .hb-fan i img, #hub .hb-stpill, .hb-play, .hb-card .hb-badge.cur, .hb-st, .hb-dot, .hb-new i, .hb-new i svg, .hb-btn, .hb-more, .hb-glow, #hub .hb-search, #hub .hb-top { transition: none !important; animation: none !important; } }`;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 
   /* the marks: Editor = three clips on a timeline with a playhead; Hub = a grid of projects, one opening */
@@ -356,6 +371,7 @@
     <g class="mk-c"><rect x="12.2" y="12.2" width="9.6" height="9.6" rx="2.8" fill="currentColor" stroke="var(--mk-bg, var(--accent))" stroke-width="1.7" paint-order="stroke"/><path d="M15.7 14.8v4.4l3.6-2.2z" fill="var(--mk-bg, var(--accent))" stroke="var(--mk-bg, var(--accent))" stroke-width=".7" stroke-linejoin="round"/></g></svg>`;
   window.CutnoteMarks = { LOGO_EDITOR, LOGO_HUB };
   const I = {
+    play: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M7 4.8v14.4L18.6 12z"/></svg>',
     chev: '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5l3-3"/></svg>',
     check: '<svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>',
@@ -677,6 +693,7 @@
       return `<div class="hb-card${p.current ? " cur" : ""}${p.exists ? "" : " missing"}" data-id="${p.id}" role="button" tabindex="0" draggable="true" aria-label="Open ${esc(p.name)}">
         <div class="hb-pic"><span class="ph">${initial(p)}</span>${p.exists && p.pic !== false ? pic(p) : ""}<i class="hb-glow"></i>
           ${p.current ? `<span class="hb-badge cur">Open now</span>` : p.exists ? "" : `<span class="hb-badge miss">Folder missing</span>`}
+          ${p.exists ? `<button type="button" class="hb-play" data-a="play" title="Watch it here" aria-label="Watch ${esc(p.name)}">${I.play}</button>` : ""}
           <button type="button" class="hb-more" data-a="more" aria-label="More for ${esc(p.name)}" aria-expanded="false">${I.dots}</button>
           <a class="hb-cos${p.content ? " linked" : ""}" data-a="cos" href="${esc(p.content || H.data.contentHome)}" target="_blank" rel="noopener" title="${p.content ? "Open it in Content OS" : "Open Content OS (not linked yet: ⋯ › Link to Content OS)"}" aria-label="${p.content ? "Open in Content OS" : "Open Content OS"}">${I.cos}</a>
           ${p.exists ? `<span class="hb-open"><span>${p.current ? "Back to it" : "Open"}</span><span>New tab</span></span>` : ""}</div>
@@ -707,6 +724,7 @@
     const sc = e.target.closest(".hb-stack"); if (sc) return go(sc.dataset.s);
     if (a && a.dataset.a === "tour") { e.preventDefault(); return H.tour(false); }
     if (a && a.dataset.a === "more" && c) { e.stopPropagation(); return menu(a, proj(c.dataset.id)); }
+    if (a && a.dataset.a === "play" && c) { e.stopPropagation(); return preview(proj(c.dataset.id)); }
     if (a && a.dataset.a === "cos") { e.stopPropagation(); return; }   // the link opens Content OS in a new tab
     if (c && !e.target.closest("[contenteditable=true]")) (e.metaKey || e.ctrlKey ? openTab : open)(proj(c.dataset.id));
   });
@@ -1081,6 +1099,30 @@
     m.addEventListener("pointerdown", e => { if (e.target === m) close(); });
     m.querySelector(".hb-x").onclick = () => close();
     return ret;
+  }
+  // watch a project's video without opening it: the newest export or draft first, any other video from the list
+  let previewing = 0;
+  async function preview(p) {
+    if (!p) return;
+    const n = ++previewing; closeMenu(); let vids;
+    try { const r = await fetch(`/api/hub/videos?id=${encodeURIComponent(p.id)}`, { cache: "no-store" }); if (!r.ok) throw 0; vids = (await r.json()).videos; } catch { return n === previewing && say("Couldn't load its video. Is the drive connected?"); }
+    if (n !== previewing || !document.body.classList.contains("hub-on") || document.querySelector(".hb-modal:not(.out)")) return;
+    if (!vids.length) return say(`No video in ${p.name} yet`);
+    const groups = [...new Set(vids.map(v => v.kind))];
+    const d = modal(`<div class="pvtop"><h3>${esc(p.name)}</h3><p data-what></p></div><div class="pvbox"><video controls playsinline autoplay></video><div class="pvno" data-no hidden></div></div>
+      <div class="pvbar">${vids.length > 1 ? `<select aria-label="Which video">${groups.map(g => `<optgroup label="${g}">${vids.map((v, i) => v.kind === g ? `<option value="${i}">${esc(v.name)}</option>` : "").join("")}</optgroup>`).join("")}</select>` : ""}<button type="button" class="hb-btn primary" data-go>${I.open}Open project</button></div>`, "pv");
+    const $d = s => d.el.querySelector(s), v = $d("video"), pickEl = $d("select");
+    d.el.setAttribute("aria-label", `Watch ${p.name}`);
+    const load = i => {
+      const x = vids[i]; $d("[data-no]").hidden = true; $d("[data-what]").textContent = `${x.kind} · ${ago(x.when)}`; $d("[data-what]").title = x.f;
+      v.src = `/api/hub/video?id=${encodeURIComponent(p.id)}&f=${encodeURIComponent(x.f)}`; v.play().catch(() => {});
+    };
+    v.onerror = () => { if (!v.getAttribute("src")) return; const no = $d("[data-no]"); no.textContent = "Your browser can't play this file. Pick another one, or open the project."; no.hidden = false; };
+    if (pickEl) { pickEl.value = "0"; pickEl.onchange = () => { load(+pickEl.value); v.focus({ preventScroll: true }); }; }
+    d.el.addEventListener("keydown", e => { if (e.key === "Escape") return; e.stopPropagation(); if (e.key === " " && !e.target.closest("button, select, video")) { e.preventDefault(); v.paused ? v.play().catch(() => {}) : v.pause(); } });
+    d.onclose = () => { v.pause(); v.removeAttribute("src"); v.load(); };   // lets go of its connection too
+    $d("[data-go]").onclick = e => { d.close(); (e.metaKey || e.ctrlKey ? openTab : open)(p); };
+    load(0); v.focus({ preventScroll: true });
   }
   function linkContent(p) {
     const d = modal(`<h3>Link to Content OS</h3><p>Paste the link to this video's page in Content OS. The Content OS button on its card then opens that page.</p>
