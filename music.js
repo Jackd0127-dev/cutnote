@@ -222,11 +222,11 @@
     cur = t.file; TL.audition = true; clk.t = -1;
     au.src = t.url; au.volume = LEVEL; au.playbackRate = 1;
     const video = !!(S.player && S.comp && progDur() > 0);
-    aud = { t0: performance.now(), seen: false, video, off: at != null ? at - toE(S.t) : 0, hold: null, scrub: false };
+    aud = { t0: performance.now(), seen: false, video, off: at != null ? at - nowE() : 0, hold: null, scrub: false };
     if (video) { if (!S.playing) play(); }
     else { try { au.currentTime = at || 0; } catch {} au.play().catch(() => {}); }
     mark(t.file, true);
-    if (video && at == null && t.dur && toE(S.t) >= t.dur - 0.05) toast(`The playhead is past the end of this track (${mmss(t.dur)}): move it earlier to hear it`);
+    if (video && at == null && t.dur && nowE() >= t.dur - 0.05) toast(`The playhead is past the end of this track (${mmss(t.dur)}): move it earlier to hear it`);
     const id = ++loop; requestAnimationFrame(() => tick(id));
   }
   // jump the audition to point `at` of the track; while dragging the seeks are spaced out so the audio doesn't stutter

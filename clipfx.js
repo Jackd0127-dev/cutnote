@@ -69,15 +69,15 @@
   };
   const newId = () => Math.random().toString(36).slice(2, 10);
   function freeRow(kind, P, dur) {
-    const grp = k => k === "ext" ? "ext" : k === "music" ? "music" : "sfx";   // each track type keeps its own rows
-    const items = sfxItems().filter(x => grp(x.kind) === grp(kind)), rows = kind === "music" ? 2 : 8;
+    const grp = k => k === "ext" ? "ext" : k === "music" ? "music" : k === "clip" ? "clip" : k === "blur" ? "blur" : "sfx";   // each track type keeps its own rows
+    const items = sfxItems().filter(x => grp(x.kind) === grp(kind)), rows = { music: 2, clip: 6, blur: 4 }[kind] || 8;
     for (let r = 0; r < rows; r++) if (!items.some(it => (it.row || 0) === r && P < toE(it.start) + it.dur - 1e-3 && P + dur > toE(it.start) + 1e-3)) return r;
     return 0;
   }
   function copySel(quiet) {
     const s = selected(); if (!s) { toast("Select something on the timeline first"); return false; }
     if (s.kind === "clip") { toast("Overlays and captions can't be copied yet: right-click them for what they can do"); return false; }
-    CB.item = s.kind === "seg" ? { kind: "seg", seg: noMute(s.seg) } : { kind: "snd", it: clone(s.c.sfx) };
+    CB.item = s.kind === "seg" ? { kind: "seg", seg: noMute(s.seg), media: srcN(s.seg.in) ? clone(mediaOf(srcN(s.seg.in))) : null } : { kind: "snd", it: clone(s.c.sfx), media: s.c.sfx.kind === "ext" && srcN(s.c.sfx.off || 0) ? clone(mediaOf(srcN(s.c.sfx.off))) : null };
     if (!quiet) toast(s.kind === "seg" ? "Copied the footage piece" : "Copied " + (s.c.sfx.name || "the sound"));
     return true;
   }
@@ -91,38 +91,34 @@
   function paste() {
     if (!CB.item) { toast("Nothing copied yet"); return; }
     if (!canEdit()) return;
-    const E = toE(S.t);
+    const E = nowE();
     if (CB.item.kind === "snd") {
+      const cn = CB.item.it.kind === "ext" ? srcN(CB.item.it.off || 0) : 0, cm = CB.item.media;   // sound taken out of an added clip
+      if (cn && !cm) { toast("Its clip isn't in this project any more"); return; }
       const it = Object.assign(clone(CB.item.it), { u: newId(), start: +toS(E).toFixed(4) });
       it.row = freeRow(it.kind, E, it.dur);
-      tlBegin(); S.ed = S.ed || { segments: null, clips: {} }; S.ed.sfx = S.ed.sfx || []; S.ed.sfx.push(it);
+      tlBegin(); S.ed = S.ed || { segments: null, clips: {} }; S.ed.sfx = S.ed.sfx || [];
+      if (cn && ((S.ed.media || {})[cn] || {}).file !== cm.file) it.off = +(localT(it.off) + newMedia(cm) * MB).toFixed(4);   // its clip has gone from here, or this is another version: bring it along
+      S.ed.sfx.push(it);
       TL.sel = { kind: "clip", key: "sfx:" + it.u }; tlCommit(); toast("Pasted at " + fmt(E)); return;
     }
-    const ss = clone(segs()), st = segStarts(); let at = ss.length;
-    for (let i = 0; i < ss.length; i++) {
-      if (Math.abs(st[i] - E) < 1.5 / FPS) { at = i; break; }
-      const L = segLen(ss[i]);
-      if (E > st[i] && E < st[i] + L - 1.5 / FPS) {   // inside a piece: split it here first
-        const s0 = ss[i], t = +(s0.in + (E - st[i]) * spOf(s0)).toFixed(4);
-        ss.splice(i, 1, Object.assign({}, s0, { out: t }), Object.assign({}, s0, { in: t })); at = i + 1; break;
-      }
-    }
-    tlBegin(); const keep = holdPlaces(); ss.splice(at, 0, clone(CB.item.seg));
+    if (CB.item.seg && srcN(CB.item.seg.in) && !CB.item.media) { toast("Its clip isn't in this project any more"); return; }
+    tlBegin(); const keep = holdPlaces(), ss = clone(segs()), at = openAt(ss, E); ss.splice(at, 0, segFresh(CB.item.seg, CB.item.media));
     S.ed = Object.assign(S.ed || { clips: {} }, { segments: ss }); restorePlaces(keep);
-    TL.sel = { kind: "seg", i: at }; tlCommit(); toast("Pasted the footage piece at " + fmt(E));
+    TL.playSeg = null; TL.sel = { kind: "seg", i: at }; tlCommit(); toast("Pasted the footage piece at " + fmt(E));
   }
   function duplicate() {
     const s = selected(); if (!s) { toast("Select something on the timeline first"); return; }
     if (!canEdit()) return;
     if (s.kind === "seg") {
-      tlBegin(); const keep = holdPlaces(); const ss = clone(segs()); ss.splice(s.i + 1, 0, noMute(ss[s.i]));
+      tlBegin(); const keep = holdPlaces(); const ss = clone(segs()); ss.splice(s.i + 1, 0, segFresh(noMute(ss[s.i])));
       S.ed = Object.assign(S.ed || { clips: {} }, { segments: ss }); restorePlaces(keep);
       TL.sel = { kind: "seg", i: s.i + 1 }; tlCommit(); toast("Duplicated: the copy plays straight after"); return;
     }
     if (s.kind === "snd") {
       const src = s.c.sfx, P = toE(src.start) + src.dur;
-      const it = Object.assign(clone(src), { u: newId(), start: +toS(Math.min(P, Math.max(0, progDur() - 0.05))).toFixed(4) });
-      it.row = freeRow(it.kind, P, it.dur);
+      const at = Math.min(P, Math.max(0, progDur() - 0.05)), it = Object.assign(clone(src), { u: newId(), start: +toS(at).toFixed(4) });
+      it.row = freeRow(it.kind, at, it.dur);
       tlBegin(); S.ed.sfx.push(it); TL.sel = { kind: "clip", key: "sfx:" + it.u }; tlCommit(); toast("Duplicated"); return;
     }
     toast("Overlays and captions can't be duplicated here yet");
@@ -148,9 +144,10 @@
     if (!canEdit()) return;
     const s = segs()[i]; if (!s) return;
     if (s.mute) { toast("This piece's audio is already on the Audio track"); return; }
+    { const m = srcN(s.in) && mediaOf(srcN(s.in)); if (m && (m.img || !m.audio)) { toast(m.img ? "A picture has no sound" : "This clip has no sound"); return; } }
     // the audio keeps its piece's timing: same length on the timeline, same speed, reversed if the piece is
     const P = segStarts()[i], dur = +segLen(s).toFixed(4);
-    const it = { u: newId(), kind: "ext", id: "footage-audio", name: `Audio ${fmt(s.in)}–${fmt(s.out)}`, file: "", start: s.in, dur, len: dur, off: s.in, vol: 1, row: freeRow("ext", P, dur) };
+    const it = { u: newId(), kind: "ext", id: "footage-audio", name: `Audio ${srcRange(s.in, s.out)}`.slice(0, 80), file: "", start: s.in, dur, len: dur, off: s.in, vol: 1, row: freeRow("ext", P, dur) };
     if (spOf(s) !== 1) it.sp = spOf(s);
     if (s.rev) it.rev = true;
     tlBegin(); const ss = clone(segs()); ss[i].mute = true;
@@ -182,12 +179,12 @@
   function cropPanel(target) {
     closeCrop(true);
     const pre = clone(S.ed || null), comp = S.comp && S.comp.id;
-    const cur = (target.kind === "seg" ? segs()[target.i].crop : (S.ed && S.ed.clips && S.ed.clips[target.c.key] || {}).crop) || { l: 0, r: 0, t: 0, b: 0 };
+    const cur = (target.kind === "seg" ? segs()[target.i].crop : target.kind === "top" ? target.it.crop : (S.ed && S.ed.clips && S.ed.clips[target.c.key] || {}).crop) || { l: 0, r: 0, t: 0, b: 0 };
     const v = Object.assign({ l: 0, r: 0, t: 0, b: 0 }, cur);
     if (S.playing) pause();
     if (target.kind === "seg") seekE(segStarts()[target.i] + Math.min(0.3, segLen(segs()[target.i]) / 2));
     const el = document.createElement("div"); el.id = "cropP";
-    el.innerHTML = `<b>Crop ${target.kind === "seg" ? "this footage piece" : esc(target.c.id)}</b>
+    el.innerHTML = `<b>Crop ${target.kind === "seg" ? "this footage piece" : esc(target.kind === "top" ? target.it.name : target.c.id)}</b>
       ${[["l", "Left"], ["r", "Right"], ["t", "Top"], ["b", "Bottom"]].map(([k, n]) => `<div class="r"><span>${n}</span><input type="range" min="0" max="45" step="1" data-k="${k}" value="${Math.round(v[k] * 100)}"><span data-v="${k}">${Math.round(v[k] * 100)}%</span></div>`).join("")}
       <div class="a"><button type="button" data-a="reset">Reset</button><button type="button" data-a="cancel">Cancel</button><button type="button" class="p" data-a="done">Done</button></div>`;
     $("#frame").parentElement.appendChild(el);
@@ -199,6 +196,7 @@
       if (!S.comp || S.comp.id !== comp) { closeCrop(true); return; }
       const c = v.l || v.r || v.t || v.b ? { l: v.l, r: v.r, t: v.t, b: v.b } : null;
       if (target.kind === "seg") { const ss = clone(segs()); if (c) ss[target.i].crop = c; else delete ss[target.i].crop; S.ed = Object.assign(S.ed || { clips: {} }, { segments: ss }); mainFx(true); }
+      else if (target.kind === "top") { const it = sfxItems().find(x => x.u === target.it.u); if (it) { if (c) it.crop = c; else delete it.crop; } }
       else { S.ed.clips = S.ed.clips || {}; const e = eff(target.c); const o = Object.assign({ start: e.start, dur: e.end - e.start, del: false }, S.ed.clips[target.c.key] || {}); if (c) o.crop = c; else delete o.crop; S.ed.clips[target.c.key] = o; applyClipEdits(); }
       draw();
     };
@@ -268,8 +266,8 @@
         { t: "Crop…", ic: I.crop, on: !!s.crop, do: () => cropPanel({ kind: "seg", i: h.i }) },
         { t: "Mirror horizontally", ic: I.mh, on: !!s.flipH, do: () => segSet(h.i, { flipH: !s.flipH }, s.flipH ? "Not mirrored" : "Mirrored left to right") },
         { t: "Mirror vertically", ic: I.mv, on: !!s.flipV, do: () => segSet(h.i, { flipV: !s.flipV }, s.flipV ? "Not flipped" : "Flipped upside down") }, "-",
-        s.mute ? { t: "Put audio back", ic: I.back, do: () => restoreAudio(h.i) } : { t: "Extract audio", ic: I.aud, do: () => extractAudio(h.i) }, "-",
-        { t: "Delete", ic: I.trash, kbd: DEL, danger: true, off: segs().length < 2, do: tlDelete }], "Footage " + fmt(s.in) + "–" + fmt(s.out));
+        ...(srcN(s.in) && !(mediaOf(srcN(s.in)) || {}).audio ? [] : [s.mute ? { t: "Put audio back", ic: I.back, do: () => restoreAudio(h.i) } : { t: "Extract audio", ic: I.aud, do: () => extractAudio(h.i) }, "-"]),
+        { t: "Delete", ic: I.trash, kbd: DEL, danger: true, off: segs().length < 2, do: tlDelete }], srcN(s.in) ? srcRange(s.in, s.out) : "Footage " + srcRange(s.in, s.out));
       return;
     }
     if (h.zone === "clip") {
@@ -281,6 +279,20 @@
           { t: "Square", ic: I.crop, on: sq, do: () => BlurFx.setShape(it, "square") },
           { t: "Circle", ic: I.crop, on: !sq, do: () => BlurFx.setShape(it, "circle") }, "-",
           { t: "Delete", ic: I.trash, kbd: DEL, danger: true, do: tlDelete }], "Blur");
+        return;
+      }
+      if (c.sfx && c.sfx.kind === "clip") {   // footage playing on top
+        const it = c.sfx, put = (patch, msg) => { tlBegin(); FootageBar.top.set(sfxItems().find(x => x.u === it.u) || it, patch); tlCommit(); if (msg) toast(msg); };
+        const box = how => put(FootageBar.box(it.ar || it.w * S.W / (it.h * S.H), 1, how));
+        show(e.clientX, e.clientY, [...base, "-",
+          { t: "Split here", ic: I.split, off: !(E > toE(it.start) + .05 && E < toE(it.start) + it.dur - .05), do: () => topSplit(it, snapE(E, c.key).E) },
+          ...(it.img ? [] : [{ speed: it.sp || 1 }]), "-",
+          { t: "Show all of it", ic: I.crop, do: () => box("fit") }, { t: "Fill the frame", ic: I.crop, do: () => box("fill") },
+          { t: "Crop…", ic: I.crop, on: !!it.crop, do: () => { if (!(nowE() >= toE(it.start) && nowE() < toE(it.start) + it.dur)) seekE(toE(it.start) + Math.min(.3, it.dur / 2)); cropPanel({ kind: "top", it }); } },
+          { t: "Mirror horizontally", ic: I.mh, on: !!it.flipH, do: () => put({ flipH: !it.flipH }) },
+          { t: "Mirror vertically", ic: I.mv, on: !!it.flipV, do: () => put({ flipV: !it.flipV }) }, "-",
+          ...(it.audio ? [{ t: it.mute ? "Unmute" : "Mute", ic: I.snd, do: () => put({ mute: !it.mute }) }, "-"] : []),
+          { t: "Delete", ic: I.trash, kbd: DEL, danger: true, do: tlDelete }], it.name);
         return;
       }
       if (c.sfx) {
@@ -303,7 +315,7 @@
       show(e.clientX, e.clientY, items, c.type === "cap" ? "Caption" : c.id);
       return;
     }
-    show(e.clientX, e.clientY, [{ t: "Paste", ic: I.paste, kbd: K("V"), off: !CB.item, do: paste }, { t: "Split at the playhead", ic: I.split, kbd: K("B"), do: () => tlSplitAt(toE(S.t)) }]);
+    show(e.clientX, e.clientY, [{ t: "Paste", ic: I.paste, kbd: K("V"), off: !CB.item, do: paste }, { t: "Split at the playhead", ic: I.split, kbd: K("B"), do: () => tlSplitAt(nowE()) }]);
   });
 
   /* ---------- the Sound panel (sidebar): opens when a sound is selected ---------- */
@@ -375,7 +387,7 @@
   // follow the timeline selection: a sound selected opens the panel, anything else closes it
   let lastKey = null;
   setInterval(() => {
-    const s = TL.sel, c = s && s.kind === "clip" ? clipBy(s.key) : null, it = c && c.sfx && c.sfx.kind !== "blur" ? c.sfx : null;   // a blur opens the Clip panel instead
+    const s = TL.sel, c = s && s.kind === "clip" ? clipBy(s.key) : null, it = c && c.sfx && c.sfx.kind !== "blur" && c.sfx.kind !== "clip" ? c.sfx : null;   // a blur opens the Clip panel instead
     const key = it ? it.u : null;
     if (key !== lastKey) { lastKey = key; if (it) SND.open(it); else if (SND.it) SND.close(); }
     else if (it && it !== SND.it) { SND.it = it; SND.paint(); }   // undo/redo swapped the object

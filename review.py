@@ -20,7 +20,7 @@ source as "<name> (edited).mp4"; nothing is ever overwritten.
 The page reloads a version by itself when its HTML changes, keeping the playhead, so the loop is:
 note -> fix -> page refreshes -> check.
 """
-import argparse, base64, glob, html, json, mimetypes, os, re, subprocess, sys, tempfile, threading, time, uuid, webbrowser
+import argparse, base64, glob, html, json, mimetypes, os, re, shutil, subprocess, sys, tempfile, threading, time, uuid, webbrowser
 from datetime import datetime
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, unquote, quote
@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = next((d for d in (os.environ.get("CUTNOTE_LIBRARY"), os.path.join(HERE, "library"),
                         os.path.normpath(os.path.join(HERE, "..", "..", "library"))) if d and os.path.isdir(d)),
            os.path.join(HERE, "library"))
-VERSION = "2.9.0"
+VERSION = "2.10.0"
 # updates: the published version.json on the main branch says what the newest version is and what changed
 REPO = "Jackd0127-dev/cutnote"
 UPDATE_URL = os.environ.get("CUTNOTE_UPDATE_URL", f"https://raw.githubusercontent.com/{REPO}/main/version.json")
@@ -58,6 +58,8 @@ AUDIO_EXTS = (".mp3", ".m4a", ".wav", ".ogg", ".aac")
 # a music clip's file: Music/<plain name>.<audio ext>. One level only, no hidden files; names may hold letters, digits,
 # spaces and - _ ( ) & ' . ,  (no slash or backslash, so never a path out of the folder)
 MUSIC_RE = re.compile(r"Music/(?!\.)[\w \-()&'.,]{1,160}\.(?i:mp3|m4a|wav|ogg|aac)")
+CLIP_AT = 100000   # an added clip plays in its own stretch of source time: clip number n runs from n * CLIP_AT seconds
+FOOT_INFO = {}   # (path, mtime, size) -> what ffprobe said about a footage file
 MUSIC_CACHE = {}   # (path, mtime, size, what) -> duration or waveform
 for _ext, _type in ((".m4a", "audio/mp4"), (".aac", "audio/aac"), (".wav", "audio/wav")):   # types every browser plays
     mimetypes.add_type(_type, _ext)
@@ -189,7 +191,7 @@ class State:
                 continue
             rel = os.path.relpath(full, self.video)
             out.append({"id": rel, "label": "Render: " + os.path.relpath(full, exp), "kind": "video", "mtime": os.path.getmtime(full)})
-        out.sort(key=lambda c: (c["kind"] != "code", not c["label"].startswith("V"), c["label"]))
+        out.sort(key=lambda c: (c["kind"] != "code", c["id"].replace(os.sep, "/").startswith("Footage/"), not c["label"].startswith("V"), c["label"]))   # raw clips come after the cuts
         return out
 
     def safe(self, rel):
@@ -264,6 +266,7 @@ class State:
                 frame_ = clean_frame(e.get("frame")) if isinstance(e, dict) else None
                 sfx_ = clean_sfx(e.get("sfx")) if isinstance(e, dict) else []
                 lanes_ = clean_lanes(e.get("lanes")) if isinstance(e, dict) else {}
+                media_ = clean_media(e.get("media")) if isinstance(e, dict) else {}
                 if comp and isinstance(e, dict) and (e.get("segments") or e.get("clips") or fmt_ or frame_ or sfx_ or lanes_):
                     eds[comp] = {"segments": e.get("segments"), "clips": e.get("clips") or {},
                                  "summary": [str(x) for x in (body.get("summary") or [])][:200],
@@ -276,6 +279,8 @@ class State:
                         eds[comp]["sfx"] = sfx_
                     if lanes_:
                         eds[comp]["lanes"] = lanes_
+                    if media_:
+                        eds[comp]["media"] = media_
                     if body.get("kind") in ("code", "video"):
                         eds[comp]["kind"] = body["kind"]
                 else:
@@ -338,7 +343,6 @@ class State:
                 return {"error": f"media: {e.__class__.__name__}"}
 
     def _media(self, comp, src):
-        import hashlib, array, math
         base = self.comp_base(comp)
         if base is None or not src or "://" in src:
             return {"error": "no source"}
@@ -346,6 +350,10 @@ class State:
         f = self.safe(rel)
         if not f or not os.path.isfile(f):
             return {"error": "missing"}
+        return self._strip(f, rel)
+
+    def _strip(self, f, rel):
+        import hashlib, array, math
         cache = self.cache
         os.makedirs(cache, exist_ok=True)
         key = hashlib.sha1(f"{f}|{os.path.getmtime(f)}|{os.path.getsize(f)}".encode()).hexdigest()[:16]
@@ -366,7 +374,7 @@ class State:
             n = int(math.ceil(dur * fps)) + 1
             jpg = os.path.join(cache, key + "-strip.jpg")
             tw, th = 54, 96
-            r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f, "-vf",
+            r = subprocess.run(["ffmpeg", "-v", "error", "-y", *(["-skip_frame", "nokey"] if dur > 90 else []), "-i", f, "-vf",
                                 f"fps={fps},scale={tw}:{th}:force_original_aspect_ratio=increase,crop={tw}:{th},tile={n}x1",
                                 "-frames:v", "1", "-q:v", "6", jpg], capture_output=True, timeout=300)
             if r.returncode == 0 and os.path.isfile(jpg):
@@ -386,6 +394,58 @@ class State:
             with open(meta, "w") as fh:
                 json.dump(out, fh)
         return out
+
+    # ---------- footage: every video and picture in the project, to put on the timeline (footage.js) ----------
+    def footage(self, limit=600):
+        """The project's own videos and pictures. A studio project leaves out Project/ (what the build is made of) and Exports/."""
+        skip = {d.casefold() for d in SKIP_DIRS | {"review-drawings", ".review-cache", MUSIC_DIR, "Exports"} | set(PRIVATE_NAMES) | ({"Project"} if self.layout == "studio" else set())}
+        out, more = [], False
+        for root, dirs, files in os.walk(self.video):
+            deep = os.path.relpath(root, self.video)
+            dirs[:] = [] if deep.count(os.sep) >= 4 else sorted((d for d in dirs if not d.startswith(".") and d.casefold() not in skip and not os.path.islink(os.path.join(root, d))), key=natural)
+            for n in sorted(files, key=natural):
+                if n.startswith(".") or not n.lower().endswith(VIDEO_EXTS + STILL_EXTS):
+                    continue
+                rel = os.path.normpath(os.path.join(deep, n)).replace(os.sep, "/")
+                f = self.footage_file(rel)
+                if not f:
+                    continue
+                if len(out) >= limit:
+                    more = True
+                    break
+                st_ = os.stat(f)
+                x = {"file": rel, "name": n, "folder": "" if deep == "." else deep.replace(os.sep, "/"), "size": st_.st_size, "mtime": int(st_.st_mtime),
+                     "kind": "image" if n.lower().endswith(STILL_EXTS) else "video"}
+                x.update(FOOT_INFO.get((f, st_.st_mtime, st_.st_size)) or {})
+                out.append(x)
+            if more:
+                break
+        return {"clips": out, "more": more, "limit": limit}
+
+    def footage_file(self, rel):
+        """The real path of a video or picture inside the project that Cutnote may show, or None."""
+        rel = str(rel or "")
+        if not clip_rel(rel):
+            return None
+        f = self.safe(rel)
+        return f if f and os.path.isfile(f) else None
+
+    def footage_info(self, rel):
+        f = self.footage_file(rel)
+        return dict(probe_clip(f), file=rel) if f else None
+
+    def footage_media(self, rel):
+        """Filmstrip and waveform of a footage file, made once and cached like the main footage's."""
+        f = self.footage_file(rel)
+        if not f or f.lower().endswith(STILL_EXTS):
+            return {"error": "no such clip"}
+        with LOCK:
+            lk = MEDIA_LOCKS.setdefault("foot:" + f, threading.Lock())
+        with lk:
+            try:
+                return self._strip(f, rel)
+            except Exception as e:
+                return {"error": f"media: {e.__class__.__name__}"}
 
     # ---------- music: tracks the assistant put in <root>/Music ----------
     def music(self):
@@ -524,7 +584,7 @@ class State:
         try:
             def probe(*args):
                 return subprocess.run(["ffprobe", "-v", "error", *args, f], capture_output=True, text=True, timeout=60).stdout
-            info = json.loads(probe("-select_streams", "v:0", "-show_entries", "stream=width,height,avg_frame_rate:stream_tags=rotate:stream_side_data=rotation:format=duration", "-of", "json"))
+            info = json.loads(probe("-select_streams", "v:0", "-show_entries", "stream=width,height,avg_frame_rate,color_transfer,color_primaries,color_space:stream_tags=rotate:stream_side_data=rotation:format=duration", "-of", "json"))
             st0 = info["streams"][0]
             sw, sh = st0["width"], st0["height"]
             rot = (st0.get("tags") or {}).get("rotate") or next((d.get("rotation") for d in st0.get("side_data_list") or [] if "rotation" in d), 0)
@@ -535,11 +595,30 @@ class State:
                 pass
             dur = float(info["format"]["duration"])
             has_audio = bool(probe("-select_streams", "a", "-show_entries", "stream=codec_type", "-of", "csv=p=0").strip())
+            media = clean_media(e.get("media"))   # clips cut in from other files: a span from n * CLIP_AT up plays clip n
+
+            def clip_file(rel, name):
+                fc = self.footage_file(rel)
+                if not fc:
+                    raise ValueError(f"{name} isn't in this project any more: put it back or take it off the timeline")
+                return fc
+
+            def clip_of(t):
+                m = media.get(str(int(t // CLIP_AT)))
+                if not m:
+                    raise ValueError("a clip on the timeline has lost its file: delete it and add it again")
+                return m
             segs = []
             for s_ in (e.get("segments") or [{"in": 0, "out": dur}]):
                 try:
-                    a, b = max(0.0, float(s_["in"])), min(dur, float(s_["out"]))
-                except (KeyError, TypeError, ValueError):
+                    a, b = float(s_["in"]), float(s_["out"])
+                    base = a // CLIP_AT * CLIP_AT if a >= CLIP_AT else 0.0
+                    if base:
+                        m = clip_of(a)
+                        a, b = max(base, a), min(base + (36000.0 if m.get("img") else m["dur"]), b)
+                    else:
+                        a, b = max(0.0, a), min(dur, b)
+                except (KeyError, TypeError):
                     continue
                 if b - a > 0.01:
                     segs.append((a, b, seg_speed(s_), s_ if isinstance(s_, dict) else {}))
@@ -552,10 +631,10 @@ class State:
             def sw_muted(x):   # per-sound switch, or an older save's row switch (music sits on its own track)
                 kind = "ext" if x.get("kind") == "ext" else "music" if x.get("kind") == "music" else "sfx"
                 return bool((clip_sw.get(f"sfx:{x.get('u')}") or {}).get("mute") or (lanes.get(f"{kind}:{x.get('row', 0)}") or {}).get("mute"))
-            sfx = [x for x in (e.get("sfx") or []) if not sw_muted(x)]
-            src_of = {}   # file -> the path ffmpeg reads: sound effects from the library, music from the opened folder
+            tops = sorted((x for x in clean_sfx(e.get("sfx")) if x.get("kind") == "clip" and not (clip_sw.get(f"sfx:{x['u']}") or {}).get("hide")), key=lambda x: -x["row"])   # the top row goes on last
+            sfx = [x for x in (e.get("sfx") or []) if isinstance(x, dict) and x.get("kind") not in ("clip", "blur") and not sw_muted(x)]
 
-            def src_file(x):
+            def src_file(x):   # the path ffmpeg reads: sound effects from the library, music from the opened folder
                 if x.get("kind") == "ext":
                     return ""
                 if x.get("kind") == "music":
@@ -564,7 +643,7 @@ class State:
                 fl = os.path.join(LIB, x["file"])
                 return fl if os.path.isfile(fl) else None
             sfx = [x for x in sfx if not x.get("mute") and src_file(x) is not None]
-            sfx = [x for x in sfx if not (x.get("kind") == "ext" and not has_audio)]
+            sfx = [x for x in sfx if not (x.get("kind") == "ext" and not (clip_of(float(x.get("off", 0))).get("audio") if float(x.get("off", 0) or 0) >= CLIP_AT else has_audio))]
             mute_main = bool((lanes.get("wave") or {}).get("mute") or (lanes.get("prog") or {}).get("mute"))
             parts = []
             try:
@@ -578,11 +657,46 @@ class State:
                     return min(hi, max(lo, float(v)))
                 except (TypeError, ValueError):
                     return dflt
+            more = any(a >= CLIP_AT for a, *_ in segs)   # pieces from other files: every piece is brought to one size, rate and sound format
+            snd = has_audio or any(a >= CLIP_AT and clip_of(a).get("audio") for a, *_ in segs)
+            W2, H2 = sw // 2 * 2, sh // 2 * 2
+            nin, in_args = 1, []   # ffmpeg's inputs after the video itself
+
+            def add_input(fc, at, length, img=False):
+                """One more input reading `length` seconds of a file from `at`, so a long clip isn't decoded from its start."""
+                nonlocal nin
+                in_args.append(["-loop", "1", "-framerate", f"{fps_:.3f}", "-t", f"{length:.4f}", "-i", fc] if img else ["-ss", f"{at:.4f}", "-t", f"{length:.4f}", "-i", fc])
+                nin += 1
+                return nin - 1
+
+            def to_main(fc):
+                """scale options that bring an HDR clip into an SDR video's colours (an iPhone clip in a normal edit), or the other way round."""
+                c_ = probe_colour(fc)
+                if (c_[0] in HDR_CURVES) == (st0.get("color_transfer") in HDR_CURVES) or not scale_converts():
+                    return ""
+                if c_[0] in HDR_CURVES:
+                    return ":out_transfer=bt709:out_primaries=bt709:out_color_matrix=bt709:intent=perceptual"
+                return f":out_transfer={st0['color_transfer']}:out_primaries=bt2020:out_color_matrix=bt2020nc"
+            many, E_ = len(segs) > 1 or more, 0.0
             for i, (a, b, sp, fx) in enumerate(segs):
                 L = (b - a) / sp   # how long this piece plays
+                # Whole frames per piece, counted from the start of the edit. Rounding each piece up on its own made a
+                # video with a lot of cuts run long, and the music and overlays slid out of time with the picture.
+                N_ = max(1, round((E_ + L) * fps_) - round(E_ * fps_))
+                T_, E_ = N_ / fps_, E_ + L
+                b2 = max(b, a + T_ * sp) if many and not fx.get("rev") else b
+                m, pic, aud = None, "[0:v]", "[0:a]" if has_audio else None
+                if a >= CLIP_AT:
+                    m = clip_of(a)
+                    fc = clip_file(m["file"], m["name"])
+                    k_ = add_input(fc, a % CLIP_AT, b2 - a, bool(m.get("img")))
+                    pic, aud = f"[{k_}:v]", f"[{k_}:a]" if m.get("audio") and not m.get("img") else None
                 fi = num(fx.get("fadeIn"), 0.0, L / 2, 0.0) if fx.get("fadeIn") else 0.0
                 fo = num(fx.get("fadeOut"), 0.0, L / 2, 0.0) if fx.get("fadeOut") else 0.0
-                vf = f"[0:v]trim=start={a:.6f}:end={b:.6f},setpts=PTS-STARTPTS"
+                if m:   # all of it showing, black round it where its shape differs
+                    vf = f"{pic}setpts=PTS-STARTPTS,scale={W2}:{H2}:force_original_aspect_ratio=decrease:force_divisible_by=2:out_range=tv{to_main(fc)},pad={W2}:{H2}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps={fps_:.3f},format=yuv420p"
+                else:
+                    vf = f"[0:v]trim=start={a:.6f}:end={b2:.6f},setpts=PTS-STARTPTS" + (f",scale={W2}:{H2}:out_range=tv,setsar=1,fps={fps_:.3f},format=yuv420p" if more else "")
                 if fx.get("rev"):
                     vf += ",reverse"
                 if fx.get("flipH"):
@@ -597,12 +711,12 @@ class State:
                         x_, y_, w_, h_ = box.split(":")
                         vf += f",drawbox=x={x_}:y={y_}:w={w_}:h={h_}:color=black:t=fill"
                 if abs(sp - 1) > 1e-3:
-                    vf += f",setpts=PTS/{sp:.6f}" + (",fps=30" if sp < 1 else "")
+                    vf += f",setpts=PTS/{sp:.6f}" + (f",fps={fps_:.3f}" if many else ",fps=30" if sp < 1 else "")
                 tf = fx.get("tf") if isinstance(fx.get("tf"), dict) else None
                 if tf:   # the piece's own scale and position on the frame; black where it no longer covers
                     sc = num(tf.get("s"), 0.1, 8.0, 1.0)
                     parts.append(vf + f",scale=trunc(iw*{sc}/2)*2:trunc(ih*{sc}/2)*2[t{i}]")
-                    parts.append(f"color=c=black:s={sw}x{sh}:r={fps_:.3f}:d={L:.4f}[bg{i}]")
+                    parts.append(f"color=c=black:s={W2 if more else sw}x{H2 if more else sh}:r={fps_:.3f}:d={L:.4f}[bg{i}]")
                     vf = f"[bg{i}][t{i}]overlay=x=(W-w)/2+{num(tf.get('dx'), -1e5, 1e5, 0):.1f}:y=(H-h)/2+{num(tf.get('dy'), -1e5, 1e5, 0):.1f}:shortest=1,setsar=1"
                 if fx.get("op") is not None:   # opacity over black
                     op = num(fx.get("op"), 0.0, 1.0, 1.0)
@@ -611,9 +725,15 @@ class State:
                     vf += f",fade=t=in:st=0:d={fi:.3f}"
                 if fo:
                     vf += f",fade=t=out:st={max(0.0, L - fo):.3f}:d={fo:.3f}"
+                if more:
+                    vf += f",fps={fps_:.3f},format=yuv420p,setsar=1"
+                if many:
+                    vf += f",tpad=stop_mode=clone:stop_duration=0.5,trim=duration={T_ - 0.5 / fps_:.6f}"
                 parts.append(vf + f"[v{i}]")
-                if has_audio:
-                    af = f"[0:a]atrim=start={a:.6f}:end={b:.6f},asetpts=PTS-STARTPTS"
+                if snd and not aud:
+                    parts.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={T_ if many else L:.6f},asetpts=PTS-STARTPTS[a{i}]")
+                elif snd:
+                    af = f"{aud}asetpts=PTS-STARTPTS" if m else f"[0:a]atrim=start={a:.6f}:end={b2:.6f},asetpts=PTS-STARTPTS"
                     if fx.get("rev"):
                         af += ",areverse"
                     if abs(sp - 1) > 1e-3:
@@ -626,38 +746,46 @@ class State:
                         af += f",afade=t=in:st=0:d={fi:.3f}"
                     if fo:
                         af += f",afade=t=out:st={max(0.0, L - fo):.3f}:d={fo:.3f}"
+                    if more:
+                        af += ",aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
+                    if many:
+                        af += f",apad,atrim=duration={T_:.6f}"
                     parts.append(af + f"[a{i}]")
-            ins = "".join(f"[v{i}]" + (f"[a{i}]" if has_audio else "") for i in range(len(segs)))
-            parts.append(f"{ins}concat=n={len(segs)}:v=1:a={1 if has_audio else 0}[vc]" + ("[ac]" if has_audio else ""))
+            ins = "".join(f"[v{i}]" + (f"[a{i}]" if snd else "") for i in range(len(segs)))
+            parts.append(f"{ins}concat=n={len(segs)}:v=1:a={1 if snd else 0}[vc]" + ("[ac]" if snd else ""))
             # source time -> program time (for sound effects placed in source time)
             def to_prog(t):
                 E, best = 0.0, None
                 for a, b, sp, _ in segs:
                     if a - 1e-6 <= t < b - 1e-6:
                         return E + (t - a) / sp
-                    if a >= t and (best is None or a < best[0]):
+                    if a >= t and a // CLIP_AT == t // CLIP_AT and (best is None or a < best[0]):
                         best = (a, E)
                     E += (b - a) / sp
                 return best[1] if best else None
             mix = []
-            if has_audio:
+            if snd:
                 parts.append("[ac]volume=0[am]" if mute_main else "[ac]anull[am]")
                 mix.append("[am]")
-            inputs, nin = {}, 1
+            inputs = {}
             for k, x in enumerate(sfx):
                 at = to_prog(float(x["start"]))
                 if at is None or at >= total:
                     continue
                 d = min(float(x["dur"]), total - at)
-                if x.get("kind") == "ext":
+                xsp = min(16.0, max(0.1, float(x.get("sp") or 1))) if x.get("kind") == "ext" else 1.0
+                off = float(x.get("off", 0) or 0)
+                if x.get("kind") == "ext" and off >= CLIP_AT:   # the sound taken out of an added clip
+                    m = clip_of(off)
+                    src, off = f"{add_input(clip_file(m['file'], m['name']), off % CLIP_AT, d * xsp)}:a", 0.0
+                elif x.get("kind") == "ext":
                     src = "0:a"
                 else:
                     if x["file"] not in inputs:
+                        in_args.append(["-i", src_file(x)])
                         inputs[x["file"]] = nin; nin += 1
-                        src_of[x["file"]] = src_file(x)
                     src = f"{inputs[x['file']]}:a"
-                xsp = min(16.0, max(0.1, float(x.get("sp") or 1))) if x.get("kind") == "ext" else 1.0
-                ch = f"[{src}]atrim=start={float(x.get('off', 0)):.4f}:duration={d * xsp:.4f},asetpts=PTS-STARTPTS"
+                ch = f"[{src}]atrim=start={off:.4f}:duration={d * xsp:.4f},asetpts=PTS-STARTPTS"
                 if x.get("kind") == "ext" and x.get("rev"):
                     ch += ",areverse"
                 if abs(xsp - 1) > 1e-3:
@@ -676,8 +804,42 @@ class State:
                     ch += f",afade=t=out:st={max(0.0, d - fo):.3f}:d={fo:.3f}"
                 parts.append(ch + f",aresample=48000,aformat=channel_layouts=stereo,adelay={int(at * 1000)}:all=1[s{k}]")
                 mix.append(f"[s{k}]")
+            over = []   # clips playing on top: (filter chain, x, y, from, to)
+            for k, x in enumerate(tops):
+                at = to_prog(x["start"])
+                if at is None or at >= total:
+                    continue
+                xsp, d, img = x.get("sp", 1.0), min(x["dur"], total - at), bool(x.get("img"))
+                fc = clip_file(x["file"], x["name"])
+                k_ = add_input(fc, x["off"], d * xsp, img)
+                fi, fo = min(x.get("fadeIn", 0), d / 2), min(x.get("fadeOut", 0), d / 2)
+                bw, bh = max(2, round(x["w"] * W2 / 2) * 2), max(2, round(x["h"] * H2 / 2) * 2)
+                ox, oy = round(x["x"] * W2), round(x["y"] * H2)
+                ch = f"[{k_}:v]setpts=(PTS-STARTPTS)/{xsp:.6f},scale={bw}:{bh}:force_original_aspect_ratio=increase:out_range=tv{to_main(fc)},crop={bw}:{bh},setsar=1,fps={fps_:.3f}"
+                ch += (",hflip" if x.get("flipH") else "") + (",vflip" if x.get("flipV") else "")
+                c = x.get("crop")
+                if c:
+                    cw_, ch_ = max(2, int(bw * (1 - c["l"] - c["r"])) // 2 * 2), max(2, int(bh * (1 - c["t"] - c["b"])) // 2 * 2)
+                    ch += f",crop={cw_}:{ch_}:{int(bw * c['l'])}:{int(bh * c['t'])}"
+                    ox, oy = ox + int(bw * c["l"]), oy + int(bh * c["t"])
+                ch += ",format=yuva420p"
+                if x.get("op") is not None:
+                    ch += f",colorchannelmixer=aa={x['op']:.3f}"
+                if fi:
+                    ch += f",fade=t=in:st=0:d={fi:.3f}:alpha=1"
+                if fo:
+                    ch += f",fade=t=out:st={max(0.0, d - fo):.3f}:d={fo:.3f}:alpha=1"
+                over.append((ch + f",setpts=PTS+{at:.4f}/TB", ox, oy, at, at + d))
+                if x.get("audio") and not img and not x.get("mute") and x["vol"] > 0 and not (clip_sw.get(f"sfx:{x['u']}") or {}).get("mute"):
+                    af = f"[{k_}:a]asetpts=PTS-STARTPTS" + ("," + atempo_chain(xsp) if abs(xsp - 1) > 1e-3 else "") + f",volume={x['vol']:.3f}"
+                    if fi:
+                        af += f",afade=t=in:d={fi:.3f}"
+                    if fo:
+                        af += f",afade=t=out:st={max(0.0, d - fo):.3f}:d={fo:.3f}"
+                    parts.append(af + f",aresample=48000,aformat=channel_layouts=stereo,adelay={int(at * 1000)}:all=1[o{k}]")
+                    mix.append(f"[o{k}]")
             has_out_audio = bool(mix)
-            if not has_audio and mix:
+            if not snd and mix:
                 parts.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={total:.4f}[sil]")
                 mix.insert(0, "[sil]")
             if has_out_audio:
@@ -690,12 +852,19 @@ class State:
                     fps_ = max(1.0, min(240.0, float(n_) / float(d_ or 1)))
                 except (ValueError, ZeroDivisionError):
                     fps_ = 30.0
-                parts.append(f"color=c=black:s={sw}x{sh}:r={fps_:.3f}:d={total:.4f}[bgm]")
+                parts.append(f"color=c=black:s={W2 if more else sw}x{H2 if more else sh}:r={fps_:.3f}:d={total:.4f}[bgm]")
                 parts.append(f"[vc]scale=trunc(iw*{sc}/2)*2:trunc(ih*{sc}/2)*2[vsc]")
                 parts.append(f"[bgm][vsc]overlay=x=(W-w)/2+{float(mv.get('dx') or 0):.1f}:y=(H-h)/2+{float(mv.get('dy') or 0):.1f}:shortest=1,setsar=1[vmv]")
                 vin = "[vmv]"
             else:
                 vin = "[vc]"
+            if (lanes.get("prog") or {}).get("hide"):   # footage switched off: keep the timing, show black
+                parts.append(f"{vin}drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill[vhid]")
+                vin = "[vhid]"
+            for k, (ch, ox, oy, t0, t1) in enumerate(over):
+                parts.append(ch + f"[ov{k}]")
+                parts.append(f"{vin}[ov{k}]overlay=x={ox}:y={oy}:eof_action=repeat:enable='gte(t,{t0:.4f})*lt(t,{t1:.4f})'[on{k}]")
+                vin = f"[on{k}]"
             fm = clean_format(e.get("format"))
             if fm:
                 r = fm["w"] / fm["h"]
@@ -706,8 +875,6 @@ class State:
                 parts.append(f"{vin}crop={cw}:{ch}:{cx}:{cy},scale={fm['w'] // 2 * 2}:{fm['h'] // 2 * 2},setsar=1[vo]")
             else:
                 parts.append(f"{vin}scale=trunc(iw/2)*2:trunc(ih/2)*2[vo]")
-            if (lanes.get("prog") or {}).get("hide"):   # footage switched off: keep the timing, show black
-                parts[-1] = parts[-1].replace("[vo]", ",drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill[vo]")
             # blurs drawn over private things (Blur track): x/y/w/h are fractions of the frame as shown
             ow, oh = (fm["w"] // 2 * 2, fm["h"] // 2 * 2) if fm else (sw // 2 * 2, sh // 2 * 2)
             blurs = []
@@ -750,8 +917,8 @@ class State:
                 except FileExistsError:
                     n += 1
             cmd = ["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", f]
-            for f_ in sorted(inputs, key=inputs.get):
-                cmd += ["-i", src_of[f_]]
+            for a_ in in_args:
+                cmd += a_
             cmd += ["-filter_complex", ";".join(parts), "-map", "[vo]"]
             cmd += ["-map", "[aosp]" if osp != 1 else "[ao]"] if has_out_audio else ["-an"]
             cmd += ["-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p"]
@@ -798,6 +965,122 @@ class State:
                 with open(f, "wb") as fh:
                     fh.write(raw)
                 dr["image"] = os.path.relpath(f, self.video)
+
+
+def natural(n):
+    """clip2 before clip10"""
+    return [(0, int(x), "") if x.isdecimal() else (1, 0, x) for x in re.split(r"(\d+)", n.casefold())]
+
+
+def photo_turned(f):
+    """True for a phone photo stored on its side: the turn is in the picture itself, not the stream."""
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-read_intervals", "%+#1", "-show_entries", "frame_side_data=rotation", "-of", "json", f],
+                           capture_output=True, text=True, timeout=20).stdout
+        return any(abs(float(x.get("rotation") or 0)) % 180 == 90 for fr in json.loads(r or "{}").get("frames") or [] for x in fr.get("side_data_list") or [])
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
+def probe_clip(f):
+    """Length, size as shown, sound and codec of a video or picture, kept until the file changes."""
+    s_ = os.stat(f)
+    key = (f, s_.st_mtime, s_.st_size)
+    if key in FOOT_INFO:
+        return FOOT_INFO[key]
+    still = f.lower().endswith(STILL_EXTS)
+    try:
+        j = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_entries",
+                                       "stream=codec_type,codec_name,width,height,avg_frame_rate:stream_tags=rotate:stream_side_data=rotation:stream_disposition=attached_pic:format=duration",
+                                       "-of", "json", f], capture_output=True, text=True, timeout=40).stdout or "{}")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {"dur": 0, "w": 0, "h": 0, "audio": False, "bad": True}
+    sts = j.get("streams") or []
+    v = next((x for x in sts if x.get("codec_type") == "video" and not (x.get("disposition") or {}).get("attached_pic")), None) or {}
+    w, h = int(v.get("width") or 0), int(v.get("height") or 0)
+    if turned(v) or (still and photo_turned(f)):
+        w, h = h, w
+    try:
+        dur = 0 if still else float((j.get("format") or {}).get("duration") or 0)
+    except ValueError:
+        dur = 0
+    out = {"dur": round(dur, 3), "w": w, "h": h, "audio": any(x.get("codec_type") == "audio" for x in sts), "codec": str(v.get("codec_name") or "")}
+    if not w or (not still and dur <= 0):
+        out["bad"] = True
+        return out   # a file still being copied is looked at again next time
+    if len(FOOT_INFO) > 5000:
+        FOOT_INFO.clear()
+    FOOT_INFO[key] = out
+    return out
+
+
+HDR_CURVES = ("smpte2084", "arib-std-b67")
+
+
+def probe_colour(f):
+    """(transfer, primaries) of a video, "" when it doesn't say."""
+    try:
+        v = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_transfer,color_primaries", "-of", "json", f],
+                                      capture_output=True, text=True, timeout=40).stdout or "{}")["streams"][0]
+    except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
+        v = {}
+    return str(v.get("color_transfer") or ""), str(v.get("color_primaries") or "")
+
+
+SCALE_CONVERTS = None
+
+
+def scale_converts():
+    """Can this ffmpeg's scale filter turn HDR into SDR? Older ones can't (the clip then keeps its own flatter colours, rather than stopping the export)."""
+    global SCALE_CONVERTS
+    if SCALE_CONVERTS is None:
+        try:
+            SCALE_CONVERTS = "out_transfer" in subprocess.run(["ffmpeg", "-hide_banner", "-h", "filter=scale"], capture_output=True, text=True, timeout=20).stdout
+        except (OSError, subprocess.SubprocessError):
+            SCALE_CONVERTS = False
+    return SCALE_CONVERTS
+
+
+def turned(st0):
+    """Does this video stream play on its side (a phone's rotation tag)? ffmpeg turns it upright before any filter."""
+    rot = (st0.get("tags") or {}).get("rotate") or next((d.get("rotation") for d in st0.get("side_data_list") or [] if "rotation" in d), 0)
+    try:
+        return abs(int(float(rot))) % 180 == 90
+    except (TypeError, ValueError):
+        return False
+
+
+def footage_thumb(f):
+    """A small picture of a clip for the Footage sidebar, kept in the thumbs folder."""
+    import hashlib
+    s_ = os.stat(f)
+    key = "f" + hashlib.sha1(f"{f}|{s_.st_mtime}|{s_.st_size}".encode()).hexdigest()[:18]
+    out = os.path.join(THUMBS, key + ".jpg")
+    if os.path.isfile(out):
+        return out
+    if key in BAD_THUMBS:
+        return None
+    os.makedirs(THUMBS, exist_ok=True)
+    tmp = f"{out}.{os.getpid()}-{threading.get_ident()}.tmp.jpg"
+    ran = None
+    with THUMB_JOBS:
+        for at in ("0",) if f.lower().endswith(STILL_EXTS) else ("0.6", "0"):
+            if os.path.isfile(out):
+                break
+            try:
+                ran = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-ss", at, "-i", f, "-frames:v", "1",
+                                      "-vf", "scale=360:360:force_original_aspect_ratio=decrease", "-q:v", "5", tmp], capture_output=True, timeout=40)
+            except (OSError, subprocess.TimeoutExpired):
+                ran = None
+                break
+            if os.path.isfile(tmp) and os.path.getsize(tmp) > 0:
+                os.replace(tmp, out)
+                break
+    if os.path.isfile(tmp):
+        os.remove(tmp)
+    if not os.path.isfile(out) and ran and ran.returncode and os.path.isfile(f):
+        BAD_THUMBS.add(key)
+    return out if os.path.isfile(out) else None
 
 
 def music_probe(f, what):
@@ -935,6 +1218,61 @@ def stamp_fixes(data, now):
     return True
 
 
+def clip_rel(v):
+    """A path to a video or picture inside the project, as the player names it, or None."""
+    v = str(v or "")
+    ok = v and len(v) <= 600 and not re.search(r"[\x00-\x1f\\]", v) and not v.startswith("/") and ".." not in v.split("/") and v.lower().endswith(VIDEO_EXTS + STILL_EXTS)
+    return v if ok else None
+
+
+def clean_media(d):
+    """Clips added to the Footage track from the sidebar: {"1": {file, name, dur, w, h, audio, img}}. A footage span whose times
+    are n * 100000 and up plays clip n, from its own time (that much less)."""
+    out = {}
+    for k, v in list(d.items())[:2000] if isinstance(d, dict) else []:
+        f = clip_rel(v.get("file")) if isinstance(v, dict) else None
+        if not f or not re.fullmatch(r"[1-9]\d{0,5}", str(k)):
+            continue
+        try:
+            o = {"file": f, "name": str(v.get("name") or f.split("/")[-1])[:160], "dur": round(min(CLIP_AT - 1.0, max(0.0, float(v.get("dur") or 0))), 4),
+                 "w": int(v.get("w") or 0), "h": int(v.get("h") or 0), "audio": v.get("audio") is True}
+        except (TypeError, ValueError):
+            continue
+        if v.get("img") is True:
+            o["img"] = True
+        out[str(k)] = o
+    return out
+
+
+def clean_top(it):
+    """A clip playing on top of the footage: file, start (source time), dur, off, and its box as fractions of the frame."""
+    f = clip_rel(it.get("file"))
+    if not f:
+        return None
+    num = lambda k, lo, hi, d=0.0: round(min(hi, max(lo, float(d if it.get(k) is None else it.get(k)))), 4)
+    b = {"u": str(it.get("u") or uuid.uuid4().hex[:8])[:16], "kind": "clip", "id": str(it.get("name") or f.split("/")[-1])[:160], "name": str(it.get("name") or f.split("/")[-1])[:160], "file": f,
+         "start": num("start", 0, 1e12), "dur": num("dur", 0.05, 36000, 3), "len": num("len", 0.05, 36000, 3), "off": num("off", 0, 36000), "vol": num("vol", 0, 2, 1),
+         "row": int(num("row", 0, 5)), "x": num("x", -8, 8), "y": num("y", -8, 8), "w": num("w", 0.01, 16, 1), "h": num("h", 0.01, 16, 1)}
+    for k in ("fadeIn", "fadeOut"):
+        if it.get(k):
+            b[k] = num(k, 0, 10)
+    if it.get("sp") and abs(float(it["sp"]) - 1) > 1e-3:
+        b["sp"] = num("sp", 0.1, 16, 1)
+    if it.get("op") is not None and float(it["op"]) < 0.999:
+        b["op"] = num("op", 0, 1, 1)
+    c = it.get("crop")
+    if isinstance(c, dict):
+        c = {k: round(min(0.45, max(0.0, float(c.get(k) or 0))), 4) for k in "lrtb"}
+        if any(c.values()):
+            b["crop"] = c
+    if it.get("ar"):   # its own shape, width over height
+        b["ar"] = num("ar", 0.01, 100, 1)
+    for k in ("mute", "flipH", "flipV", "img", "audio"):
+        if it.get(k) is True:
+            b[k] = True
+    return b
+
+
 def clean_sfx(items):
     """Sound effects placed on the timeline: [{u, id, name, file, start, dur, off, vol, row}] (times in source seconds).
     kind "ext" is audio taken out of the footage; kind "music" is a track from the project's Music/ folder (file "Music/<name>").
@@ -944,6 +1282,11 @@ def clean_sfx(items):
         if not isinstance(it, dict):
             continue
         try:
+            if it.get("kind") == "clip":
+                b = clean_top(it)
+                if b:
+                    out.append(b)
+                continue
             if it.get("kind") == "blur":
                 fr = lambda k, lo=0.0: round(min(1.0, max(lo, float(it.get(k, 0) or 0))), 4)
                 b = {"u": str(it.get("u") or uuid.uuid4().hex[:8])[:16], "kind": "blur", "id": "blur", "name": "Blur", "file": "",
@@ -1011,12 +1354,12 @@ def clean_lanes(d):
                     continue
                 if isinstance(cv.get("id"), str):
                     o["id"] = cv["id"][:120]
-                if cv.get("type") in ("video", "other", "cap", "audio", "sfx", "ext", "music"):
+                if cv.get("type") in ("video", "other", "cap", "blur", "audio", "sfx", "ext", "music", "top"):
                     o["type"] = cv["type"]
                 cl[ck] = o
             if cl:
                 out["clips"] = cl
-        elif isinstance(k, str) and re.fullmatch(r"(prog|wave|lib|(video|other|cap|audio|sfx|ext|music):\d{1,2})", k) and isinstance(v, dict):
+        elif isinstance(k, str) and re.fullmatch(r"(prog|wave|lib|(video|other|cap|blur|audio|sfx|ext|music|top):\d{1,2})", k) and isinstance(v, dict):
             o = {x: True for x in ("mute", "hide") if v.get(x) is True}
             if o:
                 out[k] = o
@@ -1134,6 +1477,18 @@ def fmt(t):
     return f"{int(m)}:{s:05.2f}"
 
 
+def note_when(n):
+    """A note's time in words. On a clip added from the Footage sidebar: that file's own time."""
+    loc = lambda t: float(t or 0) % CLIP_AT if float(t or 0) >= CLIP_AT else float(t or 0)
+    try:
+        when = fmt(loc(n.get("t"))) + (f"–{fmt(loc(n['end']))}" if n.get("end") is not None else "")
+        if float(n.get("t") or 0) >= CLIP_AT:
+            when = f"{n.get('clipFile') or n.get('clip') or 'added clip'} {when}"
+        return when
+    except (TypeError, ValueError):
+        return ""
+
+
 def render_md(data, st):
     lines = [f"# Review notes: {data.get('video', '')}", "",
              "Written by the review player (review.py).",
@@ -1151,7 +1506,7 @@ def render_md(data, st):
         lines += [f"## {label}  ({sum(1 for n in group if n.get('status') != 'done')} open)", ""]
         for n in group:
             box = "x" if n.get("status") == "done" else " "
-            when = fmt(n.get("t")) + (f"–{fmt(n['end'])}" if n.get("end") is not None else "")
+            when = note_when(n)
             lines.append(f"- [{box}] **{when}** `{n.get('kind', 'fix')}` {n.get('text', '').strip()}  (id {n['id']})")
             ctx = n.get("context") or {}
             if ctx.get("captions"):
@@ -1323,7 +1678,7 @@ class H(BaseHTTPRequestHandler):
         if path == "/version.json":   # this install's own release notes (the What's new screen reads them)
             with open(os.path.join(HERE, "version.json"), "rb") as f:
                 return self.send(200, f.read(), "application/json")
-        if path in ("/timeline.js", "/library.js", "/update.js", "/sfx.js", "/clipfx.js", "/clippanel.js", "/edpanel.js", "/blurfx.js", "/music.js", "/changes.js"):
+        if path in ("/timeline.js", "/library.js", "/update.js", "/sfx.js", "/clipfx.js", "/clippanel.js", "/edpanel.js", "/blurfx.js", "/music.js", "/changes.js", "/footage.js"):
             with open(os.path.join(HERE, path[1:]), "rb") as f:
                 return self.send(200, f.read(), "text/javascript; charset=utf-8")
         if path == "/api/version":
@@ -1365,6 +1720,17 @@ class H(BaseHTTPRequestHandler):
             return self.file(f)
         if path == "/api/media":
             return self.jsend(st.media(q.get("comp", [""])[0], q.get("src", [""])[0]))
+        if path == "/api/footage":
+            return self.jsend(st.footage())
+        if path == "/api/footage/info":
+            x = st.footage_info(q.get("file", [""])[0])
+            return self.jsend(x) if x else self.send(404, json.dumps({"error": "not in this project"}), "application/json")
+        if path == "/api/footage/media":
+            return self.jsend(st.footage_media(q.get("file", [""])[0]))
+        if path == "/api/footage/thumb":
+            f = st.footage_file(q.get("file", [""])[0])
+            t = footage_thumb(f) if f else None
+            return self.file(t) if t else self.send(404, "no picture")
         if path == "/api/music":
             return self.jsend(st.music())
         if path == "/api/music/wave":
@@ -1422,7 +1788,7 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         u = urlparse(self.path)
         path = u.path
-        if path not in ("/api/notes", "/api/export", "/api/update", "/api/hub", "/api/hub/upload", "/api/frame"):
+        if path not in ("/api/notes", "/api/export", "/api/update", "/api/hub", "/api/hub/upload", "/api/frame", "/api/footage/upload"):
             return self.send(404)
         org = self.headers.get("Origin")
         if org and urlparse(org).netloc != (self.headers.get("Host") or ""):
@@ -1438,6 +1804,15 @@ class H(BaseHTTPRequestHandler):
             if self.headers.get("X-Cutnote") != "1":
                 return self.send(403, "forbidden")
             return self.hub_upload(parse_qs(u.query))
+        if path == "/api/footage/upload":
+            if self.headers.get("X-Cutnote") != "1":
+                return self.send(403, "forbidden")
+            if not self.loopback():
+                return self.send(403, "footage can only be added on this computer")
+            st = self.st
+            if self.headers.get("X-Cutnote-Project") != pid_of(st.video):
+                return self.send(409, json.dumps({"error": "This tab was showing another project: reloading"}), "application/json", extra={"X-Cutnote-Stale": "1", "Connection": "close"})
+            return self.keep_upload(st.video, parse_qs(u.query), VIDEO_EXTS + STILL_EXTS, inside=True)
         # only the player's own page may write: JSON content type (forces a CORS preflight we never answer) and same origin
         if "application/json" not in (self.headers.get("Content-Type") or ""):
             return self.send(415, "json only")
@@ -1482,17 +1857,30 @@ class H(BaseHTTPRequestHandler):
     def hub_upload(self, q):
         """Footage dropped on New project: copied into <project>/Footage, never overwriting anything."""
         x = hub_find((q.get("id") or [""])[0])
+        if not x or not x.get("exists"):
+            return self.send(404, "no such project")
+        return self.keep_upload(x["path"], q, MEDIA_EXTS)
+
+    def keep_upload(self, project, q, exts, inside=False):
+        """The file in this request's body, saved in <project>/Footage under its own name (a taken name gets a number)."""
         name = os.path.basename((q.get("name") or [""])[0]).strip()
         try:
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             return self.send(400, "bad length")
-        if not x or not x.get("exists"):
-            return self.send(404, "no such project")
-        if not name or name.startswith(".") or not name.lower().endswith(MEDIA_EXTS) or n <= 0:
+        if not name or name.startswith(".") or not name.lower().endswith(exts) or n <= 0:
             return self.send(400, "not a video, sound or picture")
-        dest_dir = os.path.join(x["path"], "Footage")
+        dest_dir = os.path.join(project, "Footage")
         os.makedirs(dest_dir, exist_ok=True)
+        real = os.path.realpath(dest_dir)
+        if private_path(real) or (inside and not real.startswith(os.path.realpath(project) + os.sep)):
+            return self.send(403, "that Footage folder is a link to somewhere else")
+        try:
+            room = shutil.disk_usage(real).free
+        except OSError:
+            room = None
+        if room is not None and n > room - 200 * 1024 * 1024:
+            return self.send(507, "not enough space on the disk")
         stem, ext = os.path.splitext(name)
         out, k = os.path.join(dest_dir, name), 2
         while True:

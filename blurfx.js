@@ -143,7 +143,7 @@
   function render() {
     if (!S.comp) { if (sig) { layer.innerHTML = ""; sig = ""; } return; }
     placeLayer();
-    const E = toE(S.t), sel = selItem(), W = ink.offsetWidth, editing = INK.tool === "select";
+    const E = nowE(), sel = selItem(), W = ink.offsetWidth, editing = INK.tool === "select";
     const show = items().filter(it => visible(it, E) || it === sel);
     const px = v => (v * 100).toFixed(3) + "%";
     const out = show.map(it => {
@@ -172,8 +172,8 @@
   BZ.create = b => {
     if (!S.comp) return;
     let start = S.t, dur;
-    if (S.inT != null && S.outT != null && S.outT > S.inT && S.t >= S.inT - 0.05 && S.t <= S.outT) { start = S.inT; dur = toE(S.outT) - toE(S.inT); }   // a marked I–O range: blur all of it
-    else dur = Math.max(0.5, Math.min(3, progDur() - toE(S.t)));
+    if (S.inT != null && S.outT != null && toE(S.outT) > toE(S.inT) && nowE() >= toE(S.inT) - 0.05 && nowE() <= toE(S.outT)) { start = S.inT; dur = toE(S.outT) - toE(S.inT); }   // a marked I–O range: blur all of it
+    else dur = Math.max(0.5, Math.min(3, progDur() - nowE()));
     const P = toE(start);
     const it = { u: Math.random().toString(36).slice(2, 10), kind: "blur", id: "blur", name: "Blur", file: "", start: +start.toFixed(4), dur: +dur.toFixed(3), len: 36000, off: 0, vol: 1,
       row: freeRow(P, dur), x: r4(Math.max(0, b.x)), y: r4(Math.max(0, b.y)), w: r4(Math.min(1 - Math.max(0, b.x), b.w)), h: r4(Math.min(1 - Math.max(0, b.y), b.h)), shape: b.shape === "circle" ? "circle" : "square", amt: 1 };
@@ -197,7 +197,7 @@
     return p[0] >= it.x && p[0] <= it.x + it.w && p[1] >= it.y && p[1] <= it.y + it.h;
   };
   function hitItem(p) {
-    const E = toE(S.t), sel = selItem();
+    const E = nowE(), sel = selItem();
     if (sel && handleAt(sel, p) >= 0) return { it: sel, k: handleAt(sel, p) };
     if (sel && inside(sel, p)) return { it: sel, k: -1 };
     const vis = items().filter(it => visible(it, E));

@@ -1,11 +1,12 @@
 {
-  "version": "2.9.0",
+  "version": "2.10.0",
   "date": "31 Dec 2026",
   "notes": [
-    "The Hub opens much faster and has a proper loading screen, instead of sitting on “Loading…”.",
-    "Everything moves: stacks fan out into their videos and gather back in, cards lean towards your pointer, and the stage filter slides.",
-    "Click a project and its card grows into the editor.",
-    "⌘-click a project (Ctrl-click on Windows and Linux) to open it in a new tab. Middle click, ⌘-Enter and the ⋯ menu do it too.",
-    "Projects that only hold images now have a picture too."
+    "New Footage sidebar: every clip and picture in the project, one press of F away. Closed until you want it.",
+    "Drag a clip into the timeline to cut it into your video, or onto the video to play it on top. Trim, split, speed up, crop, fade and export it like anything else.",
+    "While Footage is open, the drawing tools tuck into one small button. Press it to bring them back.",
+    "Add clips with the + button or by dropping them in from Finder. HDR iPhone clips export with the right colours.",
+    "Exports with lots of cuts now stay in time. Each cut used to add up to a frame, so music and overlays drifted.",
+    "Fixed: trimming at the very start of a piece could leave an empty one, and quick edits buried the video in messages."
   ]
 }

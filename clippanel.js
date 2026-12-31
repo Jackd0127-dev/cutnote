@@ -21,6 +21,7 @@ window.CnIcons = (() => {
   const tint = { seg: "--accent", broll: "--video", overlay: "--other", caption: "--remember", audio: "--audio", blur: "--blur", music: "--music",
     sfx: "--sfx", ext: "--audio", cut: "--chg-cut", move: "--chg-timing", speed: "--chg-timing", frame: "--chg-look", hide: "--chg-other", format: "--chg-look" };
   const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[k] || paths.overlay}</svg>`;
+  paths.top = '<rect x="3" y="5" width="18" height="14" rx="2.6"/><rect x="11" y="10.4" width="7.4" height="5.8" rx="1.4" fill="currentColor" stroke-width="0"/>'; tint.top = "--top";
   const tile = (k, cls = "") => `<span class="cn-ic ${cls}" style="--c: var(${tint[k] || "--accent"})">${svg(k)}</span>`;
   const st = document.createElement("style");
   st.textContent = `
@@ -42,6 +43,8 @@ window.CnIcons = (() => {
                     save this frame, delete
      overlay        opacity, fades, scale / position / alignment, text and colour (if it has words), show, delete
      caption        text and colour, opacity, fades, scale / position / alignment, show, delete
+     clip on top    speed, volume, opacity, fades, fit or fill the frame, scale / position / alignment, crop, mirror, mute,
+                    save this frame, split, delete   (footage dragged in from the Footage sidebar)
      sound clip     volume, fades, mute, delete            (sound effects and music keep the Sound panel)
    Every change is a timeline edit (S.ed): live in the player, undoable, written to review-notes.md for the rebuild,
    and Export cut applies the footage ones to a plain video file. */
@@ -54,6 +57,7 @@ window.CnIcons = (() => {
     overlay: { title: "Overlay",  secs: ["text", "look", "fades", "frame", "show", "acts"] },
     caption: { title: "Caption",  secs: ["text", "look", "fades", "frame", "show", "acts"] },
     audio:   { title: "Sound",    secs: ["sound", "fades", "mute", "acts"] },
+    top:     { title: "Clip on top", secs: ["speed", "sound", "look", "fades", "fit", "frame", "crop", "mirror", "mute", "acts"] },
     blur:    { title: "Blur",     secs: ["bshape", "bamt", "bwhen", "acts"] },
   };
   const I = window.CnIcons.paths;
@@ -125,6 +129,7 @@ window.CnIcons = (() => {
     if (s.kind !== "clip") return null;
     const c = clipBy(s.key); if (!c) return null;
     if (c.sfx && c.sfx.kind === "blur") return { type: "blur", c, key: c.key };
+    if (c.sfx && c.sfx.kind === "clip") return { type: "top", c, key: c.key };
     if (c.sfx || c.type === "lib" || !editable(c) || eff(c).del) return null;
     const type = c.type === "video" ? "broll" : c.type === "cap" ? "caption" : c.type === "audio" ? "audio" : "overlay";
     return { type, c, key: c.key };
@@ -133,7 +138,10 @@ window.CnIcons = (() => {
 
   /* ----- reading and writing the edit ----- */
   const seg = () => segs()[CP.cur.i] || {};
-  const clipO = () => (S.ed && S.ed.clips && S.ed.clips[CP.cur.c.key]) || {};
+  const isTop = () => CP.cur && CP.cur.type === "top";
+  const topIt = () => sfxItems().find(x => "sfx:" + x.u === CP.cur.key) || CP.cur.c.sfx;   // undo swaps the object
+  const addedPic = () => { const m = CP.cur.type === "seg" && mediaOf(srcN(seg().in || 0)); return m && srcN(seg().in || 0) ? m : isTop() ? topIt() : null; };   // an added clip: { img, audio }
+  const clipO = () => isTop() ? topIt() : (S.ed && S.ed.clips && S.ed.clips[CP.cur.c.key]) || {};
   function elOf(c) { const fr = compFrame(); return fr ? compEls(fr).get(c.key) || null : null; }
   function frameKey() {   // the on-frame key of the selected clip (the footage piece moves on its own)
     const cur = CP.cur; if (!cur || !cur.c) return null;
@@ -144,11 +152,12 @@ window.CnIcons = (() => {
   const begin = () => { if (!CP.begun) { tlBegin(); CP.begun = true; } };
   const commit = () => { if (CP.begun) { CP.begun = false; tlCommit(); } };
   function segPatch(patch) {
-    const ss = clone(segs()), s = ss[CP.cur.i];
+    const ss = clone(segs()), s = ss[CP.cur.i]; if (!s) return;   // the piece went while its panel was still closing
     for (const [k, v] of Object.entries(patch)) { if (v == null || v === false) delete s[k]; else s[k] = v; }
     S.ed = Object.assign(S.ed || { clips: {} }, { segments: ss }); mainFx(true);
   }
   function clipPatch(patch) {
+    if (isTop()) { FootageBar.top.set(topIt(), patch); return; }
     const c = CP.cur.c, e = eff(c); S.ed = S.ed || { segments: null, clips: {} }; S.ed.clips = S.ed.clips || {};
     const o = Object.assign({ start: e.start, dur: e.end - e.start, del: false }, S.ed.clips[c.key] || {});
     for (const [k, v] of Object.entries(patch)) { if (v == null || v === false) delete o[k]; else o[k] = v; }
@@ -165,16 +174,16 @@ window.CnIcons = (() => {
     sp: { get: () => CP.cur.type === "seg" ? spOf(seg()) : eff(CP.cur.c).sp },
     rev: { get: () => !!(CP.cur.type === "seg" ? seg().rev : clipO().rev), set: v => CP.cur.type === "seg" ? segPatch({ rev: v }) : clipPatch({ rev: v }) },
     // shown and set as the real level: the edit keeps a multiple of the level it was built at (data-volume)
-    vol: { base: () => CP.cur.type === "seg" ? segBaseVol() : baseVol(CP.cur.c),
+    vol: { base: () => CP.cur.type === "seg" ? segBaseVol(seg()) : isTop() ? 1 : baseVol(CP.cur.c),
       get: () => { const o = CP.cur.type === "seg" ? seg() : clipO(); return (o.vol == null ? 1 : +o.vol) * F.vol.base(); },
       set: v => { const b = F.vol.base(); let m = v / b; m = Math.abs(v - b) < 0.005 ? null : Math.round(m * 10000) / 10000; CP.cur.type === "seg" ? segPatch({ vol: m }) : clipPatch({ vol: m }); } },
-    op: { get: () => { const o = CP.cur.type === "seg" ? seg() : frameO(); return o.op == null ? 1 : +o.op; },
-      set: v => { v = v > 0.995 ? null : v; CP.cur.type === "seg" ? segPatch({ op: v }) : framePatch({ op: v }); } },
+    op: { get: () => { const o = CP.cur.type === "seg" ? seg() : isTop() ? topIt() : frameO(); return o.op == null ? 1 : +o.op; },
+      set: v => { v = v > 0.995 ? null : v; CP.cur.type === "seg" ? segPatch({ op: v }) : isTop() ? clipPatch({ op: v }) : framePatch({ op: v }); } },
     fadeIn: { get: () => +((CP.cur.type === "seg" ? seg() : clipO()).fadeIn || 0), set: v => fadeSet("fadeIn", v) },
     fadeOut: { get: () => +((CP.cur.type === "seg" ? seg() : clipO()).fadeOut || 0), set: v => fadeSet("fadeOut", v) },
-    s: { get: () => { const o = CP.cur.type === "seg" ? seg().tf || {} : frameO(); return o.s || 1; }, set: v => tfSet({ s: Math.abs(v - 1) < 0.005 ? null : v }) },
-    dx: { get: () => Math.round((CP.cur.type === "seg" ? seg().tf || {} : frameO()).dx || 0), set: v => tfSet({ dx: v || null }) },
-    dy: { get: () => Math.round((CP.cur.type === "seg" ? seg().tf || {} : frameO()).dy || 0), set: v => tfSet({ dy: v || null }) },
+    s: { get: () => { if (isTop()) return topIt().w / topFit().w; const o = CP.cur.type === "seg" ? seg().tf || {} : frameO(); return o.s || 1; }, set: v => tfSet({ s: Math.abs(v - 1) < 0.005 ? null : v }) },
+    dx: { get: () => isTop() ? Math.round((topIt().x + topIt().w / 2 - .5) * S.W) : Math.round((CP.cur.type === "seg" ? seg().tf || {} : frameO()).dx || 0), set: v => tfSet({ dx: v || null }) },
+    dy: { get: () => isTop() ? Math.round((topIt().y + topIt().h / 2 - .5) * S.H) : Math.round((CP.cur.type === "seg" ? seg().tf || {} : frameO()).dy || 0), set: v => tfSet({ dy: v || null }) },
     flipH: { get: () => !!(CP.cur.type === "seg" ? seg().flipH : clipO().flipH), set: v => CP.cur.type === "seg" ? segPatch({ flipH: v }) : clipPatch({ flipH: v }) },
     flipV: { get: () => !!(CP.cur.type === "seg" ? seg().flipV : clipO().flipV), set: v => CP.cur.type === "seg" ? segPatch({ flipV: v }) : clipPatch({ flipV: v }) },
     hide: { get: () => !!frameO().hide, set: v => framePatch({ hide: v || null }) },
@@ -185,7 +194,15 @@ window.CnIcons = (() => {
     v = Math.min(v, lenNow() / 2); v = v < 0.01 ? null : +v.toFixed(2);
     CP.cur.type === "seg" ? segPatch({ [k]: v }) : clipPatch({ [k]: v });
   }
+  const r4 = v => Math.round(v * 1e4) / 1e4;
+  const topFit = () => { const it = topIt(); return FootageBar.box(it.ar || it.w * S.W / (it.h * S.H), 1, "fit"); };   // the size at which all of it shows
   function tfSet(p) {
+    if (isTop()) {   // its box, kept round its centre
+      const it = topIt(), f = topFit(), full = "s" in p && p.s == null, k = full ? null : p.s, w = full ? f.w : k ? f.w * k : it.w, h = full ? f.h : k ? f.h * k : it.h;
+      let cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+      if ("dx" in p) cx = .5 + (p.dx || 0) / S.W; if ("dy" in p) cy = .5 + (p.dy || 0) / S.H;
+      Object.assign(it, { x: r4(cx - w / 2), y: r4(cy - h / 2), w: r4(w), h: r4(h) }); draw(); return;
+    }
     if (CP.cur.type !== "seg") { framePatch(p); return; }
     const t = Object.assign({}, seg().tf || {}, p); for (const k of Object.keys(t)) if (t[k] == null) delete t[k];
     segPatch({ tf: Object.keys(t).length ? t : null });
@@ -206,9 +223,10 @@ window.CnIcons = (() => {
   };
   const act = (k, danger) => `<button type="button" data-a="${k}"${danger ? ' class="danger"' : ""}>${svg(ACT[k][0])}<span>${ACT[k][1]}</span></button>`;
   const SEC = {
+    fit: () => `<div class="grp"><h3>In the frame</h3><div class="pair"><button type="button" class="tg" data-fit="fit">Show all of it</button><button type="button" class="tg" data-fit="fill">Fill the frame</button></div></div>`,
     speed: () => `<div class="grp"><h3>Speed<button class="lnk" data-r="sp" type="button">Reset</button></h3>${row("Speed", "sp", 0, 100)}
       <div class="chips" id="cpSp">${PRESETS.map(v => `<button type="button" data-sp="${v}">${v}×</button>`).join("")}</div>
-      ${sw("rev", "Reverse", "Plays it backwards")}</div>`,
+      ${CP.cur.type === "top" ? "" : sw("rev", "Reverse", S.comp && S.comp.kind === "video" ? "Backwards in the export, forwards here" : "Backwards in the build, forwards here")}</div>`,
     sound: () => `<div class="grp"><h3>Volume<button class="lnk" data-r="vol" type="button">Reset</button></h3>${row("Volume", "vol", 0, 200)}<p class="cp-note" data-n="vol" hidden></p></div>`,
     look: () => `<div class="grp"><h3>Opacity<button class="lnk" data-r="op" type="button">Reset</button></h3>${row("Opacity", "op", 0, 100)}</div>`,
     fades: () => `<div class="grp"><h3>Fade in and out<button class="lnk" data-r="fade" type="button">Reset</button></h3>${row("Fade in", "fadeIn", 0, 300, 5)}${row("Fade out", "fadeOut", 0, 300, 5)}
@@ -231,7 +249,8 @@ window.CnIcons = (() => {
       <div class="sws" data-g="cols">${INSP_COLORS.map(c => `<button type="button" data-c="${c}" style="background:${c}" data-tip="Text colour ${c}" aria-label="Text colour ${c}"></button>`).join("")}</div></div>`,
     acts: () => {
       const t = CP.cur.type, s = t === "seg" ? seg() : null;
-      const a = t === "seg" ? [act("frame"), act(s.mute ? "back" : "ext"), act("split"), act("del", true)] : t === "broll" ? [act("frame"), act("del", true)] : [act("del", true)];
+      const own = addedPic(), quiet = own && (own.img || !own.audio);   // nothing to extract from a picture or a silent clip
+      const a = t === "seg" ? [act("frame"), quiet ? "" : act(s.mute ? "back" : "ext"), act("split"), act("del", true)] : t === "top" ? [act("frame"), act("split"), act("del", true)] : t === "broll" ? [act("frame"), act("del", true)] : [act("del", true)];
       return `<div class="grp"><div class="acts">${a.join("")}</div></div>`;
     },
   };
@@ -239,7 +258,9 @@ window.CnIcons = (() => {
     const cur = CP.cur, T = TYPES[cur.type];
     $("#cpIc").outerHTML = `<span id="cpIc">${CnIcons.tile(cur.type)}</span>`;
     $("#cpT").textContent = T.title;
-    B.innerHTML = T.secs.map(k => SEC[k]()).join("");
+    const own = addedPic(), leave = own ? (own.img ? ["speed", "sound", "mute"] : own.audio ? [] : ["sound", "mute"]) : [];
+    CP.img = !!(own && own.img);
+    B.innerHTML = T.secs.filter(k => !leave.includes(k)).map(k => SEC[k]()).join("");
     const chips = $("#cpSp"); if (chips) CNSlider.attach(chips, "button[data-sp]");
     const shp = $("#cpShape"); if (shp) CNSlider.attach(shp, "button[data-bs]");
     B.scrollTop = 0; CP.sig = ""; paint();
@@ -250,7 +271,7 @@ window.CnIcons = (() => {
   function paint() {
     const cur = CP.cur; if (!cur) return;
     const t = cur.type;
-    const sig = t === "blur" ? JSON.stringify([cur.c.sfx, clipSw(cur.c)]) : JSON.stringify([t === "seg" ? seg() : clipO(), t === "seg" ? null : frameO(), t === "seg" ? null : clipSw(cur.c), S.t > -1 && t !== "seg" && !!elOf(cur.c)]);
+    const sig = t === "blur" ? JSON.stringify([cur.c.sfx, clipSw(cur.c)]) : JSON.stringify([t === "seg" ? seg() : clipO(), t === "seg" || t === "top" ? null : frameO(), t === "seg" ? null : clipSw(cur.c), S.t > -1 && t !== "seg" && !!elOf(cur.c)]);
     if (sig === CP.sig) return; CP.sig = sig;
     if (t === "blur") {
       const it = cur.c.sfx, P = toE(it.start);
@@ -261,7 +282,7 @@ window.CnIcons = (() => {
       const w = B.querySelector('[data-n="bwhen"]'); if (w) w.textContent = `${fmt(P)} to ${fmt(P + it.dur)} on the edited video`;
       return;
     }
-    $("#cpN").textContent = t === "seg" ? `${fmt(seg().in)}–${fmt(seg().out)} of the source · ${segLen(seg()).toFixed(2)} s` : `${cur.c.id}${cur.c.text ? ": " + cur.c.text.replace(/\s+/g, " ").trim() : ""}`;
+    $("#cpN").textContent = t === "seg" ? `${srcRange(seg().in, seg().out)}${srcN(seg().in) ? "" : " of the source"} · ${segLen(seg()).toFixed(2)} s` : t === "top" ? `${topIt().name} · ${topIt().dur.toFixed(2)} s` : `${cur.c.id}${cur.c.text ? ": " + cur.c.text.replace(/\s+/g, " ").trim() : ""}`;
     const setR = (f, v) => { const i = B.querySelector(`[data-f="${f}"]`); if (i && document.activeElement !== i) i.value = v; };
     const setM = (f, txt) => { const m = B.querySelector(`[data-m="${f}"]`); if (m) m.textContent = txt; };
     const has = f => !!B.querySelector(`[data-f="${f}"],[data-t="${f}"],[data-tg="${f}"],[data-n="${f}"]`);
@@ -280,10 +301,12 @@ window.CnIcons = (() => {
       const s = F.s.get(); setR("s", Math.round(s * 100)); setM("s", Math.round(s * 100) + "%");
       for (const f of ["dx", "dy"]) { const i = B.querySelector(`[data-n="${f}"]`); if (i && document.activeElement !== i) i.value = F[f].get(); }
       rDis("frame", s === 1 && !F.dx.get() && !F.dy.get());
-      const off = t !== "seg" && !elOf(cur.c), n = B.querySelector('[data-n="frame"]');
+      const off = t !== "seg" && t !== "top" && !elOf(cur.c), n = B.querySelector('[data-n="frame"]');
       n.hidden = !off; n.textContent = "Not on screen at this moment: move the playhead to where it shows to line it up. Scale and position still apply.";
       B.querySelectorAll("[data-al]").forEach(b => { b.disabled = off; b.classList.toggle("on", b.dataset.al === alignedAt()); });
     }
+    if (t === "top") { const it = topIt(), f = topFit(), full = it.w >= .998 && it.h >= .998 && it.x <= .002 && it.y <= .002, all = Math.abs(it.w - f.w) < .003 && Math.abs(it.h - f.h) < .003;
+      B.querySelectorAll("[data-fit]").forEach(b => { const on = b.dataset.fit === "fit" ? all : full && !all; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); }
     if (has("cl")) { const c = cropOf(); for (const [k, f] of [["l", "cl"], ["r", "cr"], ["t", "ct"], ["b", "cb"]]) { setR(f, Math.round(c[k] * 100)); setM(f, Math.round(c[k] * 100) + "%"); } rDis("crop", !(c.l || c.r || c.t || c.b)); }
     B.querySelectorAll("[data-tg]").forEach(b => { const on = F[b.dataset.tg].get(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
     B.querySelectorAll("[data-t]").forEach(i => { const f = i.dataset.t; i.checked = f === "hide" ? !F.hide.get() : F[f].get(); });
@@ -304,6 +327,7 @@ window.CnIcons = (() => {
   function frameBox() {   // the clip's box on the canvas now, and the canvas size
     const cur = CP.cur;
     if (cur.type === "seg") { const t = seg().tf || {}, s = t.s || 1, W = S.W, H = S.H; return { x: (W - W * s) / 2 + (t.dx || 0), y: (H - H * s) / 2 + (t.dy || 0), w: W * s, h: H * s, W, H }; }
+    if (cur.type === "top") { const it = topIt(); return { x: it.x * S.W, y: it.y * S.H, w: it.w * S.W, h: it.h * S.H, W: S.W, H: S.H }; }
     const g = feGeom(), el = g && elOf(cur.c); if (!el) return null;
     const r = feRect(el, g); if (r.w < 1) return null;
     return { x: (r.x - g.r.left) / g.k, y: (r.y - g.r.top) / g.k, w: r.w / g.k, h: r.h / g.k, W: S.W, H: S.H };
@@ -351,6 +375,7 @@ window.CnIcons = (() => {
     const sp = e.target.closest("[data-sp]"); if (sp) { tlSetSpeed(+sp.dataset.sp); return; }
     const bs = e.target.closest("[data-bs]"); if (bs) { BlurFx.setShape(cur.c.sfx, bs.dataset.bs); CP.sig = ""; paint(); return; }
     const tg = e.target.closest("[data-tg]"); if (tg) { const f = tg.dataset.tg; tlBegin(); F[f].set(!F[f].get()); tlCommit(); CP.sig = ""; paint(); return; }
+    const ft = e.target.closest("[data-fit]"); if (ft) { const it = topIt(), ar = it.ar || it.w * S.W / (it.h * S.H); tlBegin(); Object.assign(it, FootageBar.box(ar, 1, ft.dataset.fit)); tlCommit(); CP.sig = ""; paint(); return; }
     const al = e.target.closest("[data-al]"); if (al && !al.disabled) { align(al.dataset.al); return; }
     const cb = e.target.closest("[data-c]"); if (cb) { tlBegin(); framePatch({ color: cb.dataset.c }); tlCommit(); return; }
     const r = e.target.closest("[data-r]");
@@ -369,7 +394,7 @@ window.CnIcons = (() => {
     const a = e.target.closest("[data-a]"); if (!a || a.disabled) return;
     const what = a.dataset.a;
     if (what === "frame") saveFrame();
-    else if (what === "split") tlSplitAt(toE(S.t));
+    else if (what === "split") tlSplitAt(nowE());
     else if (what === "del") tlDelete();
     else if (what === "ext" || what === "back") {   // the footage menu's own actions
       what === "ext" ? SegAudio.extract(cur.i) : SegAudio.restore(cur.i); CP.sig = ""; setTimeout(() => { if (CP.cur) build(); }, 0);
@@ -377,13 +402,15 @@ window.CnIcons = (() => {
   });
   /* ----- save this frame: a full-size PNG from the clip's video file, into Frames/ ----- */
   async function saveFrame() {
-    const cur = CP.cur;
-    const m = cur.type === "seg" ? (S.comp.kind === "video" ? S.player && S.player.el : mainMedia()) : (() => { const el = elOf(cur.c); return el ? mediaIn(el)[0] : null; })();
+    const cur = CP.cur, own = cur.type === "top" ? FootageBar.top.el(topIt()) : cur.type === "seg" && srcN(S.t) ? S.player.mediaEl(srcN(S.t)) : null;
+    if (cur.type === "top" && !own) { toast("Move the playhead to where it's on screen first"); return; }
+    if (own && own.tagName === "IMG") { toast("That's already a picture: it's in this project's folder"); return; }
+    const m = own || (cur.type === "seg" ? (S.comp.kind === "video" ? S.player && S.player.el : mainMedia()) : (() => { const el = elOf(cur.c); return el ? mediaIn(el)[0] : null; })());
     if (!m || !m.currentSrc && !m.src) { toast("This clip has no video file to take a frame from", { kind: "warn" }); return; }
-    if (cur.type !== "seg" && !elOf(cur.c)) { toast("Move the playhead to where it's on screen first"); return; }
+    if (!own && cur.type !== "seg" && !elOf(cur.c)) { toast("Move the playhead to where it's on screen first"); return; }
     let rel; try { const u = new URL(m.currentSrc || m.src, location.href); rel = u.pathname.startsWith("/f/") ? decodeURIComponent(u.pathname.slice(3)) : null; } catch { rel = null; }
     if (!rel) { toast("This clip's video isn't a file in this folder", { kind: "warn" }); return; }
-    const t = S.comp.kind === "video" && cur.type === "seg" ? S.t : m.currentTime;
+    const t = !own && S.comp.kind === "video" && cur.type === "seg" ? S.t : m.currentTime;
     try {
       const r = await api("/api/frame", { src: rel, t, name: (rel.split("/").pop() || "Frame").replace(/\.[^.]+$/, "") });
       if (r && r.out) toast("Saved " + r.out, { kind: "ok" }); else toast((r && r.error) || "Couldn't save the frame", { kind: "error" });
@@ -423,7 +450,7 @@ window.CnIcons = (() => {
   function close() { commit(); CP.cur = null; P.classList.remove("on"); }
   $("#cpNote").onclick = () => {
     const cur = CP.cur; if (!cur) return;
-    const name = cur.type === "seg" ? "Footage " + $("#cpN").textContent.split(" of the source")[0] : cur.type === "blur" ? "Blur box at " + fmt(toE(cur.c.start)) : ($("#cpN").textContent || $("#cpT").textContent);
+    const name = cur.type === "seg" ? "Footage " + srcRange(seg().in, seg().out) : cur.type === "top" ? "Clip on top: " + topIt().name : cur.type === "blur" ? "Blur box at " + fmt(toE(cur.c.start)) : ($("#cpN").textContent || $("#cpT").textContent);
     commit(); close(); noteAbout({ key: cur.type === "seg" ? null : cur.key, name, kind: cur.type });
   };
   $("#cpX").onclick = () => { close(); TL.sel = null; FE.sel = null; draw(); };

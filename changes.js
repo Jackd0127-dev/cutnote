@@ -167,7 +167,7 @@
     if (bar.hidden) { bar.classList.remove("quiet"); return; }
     bar.classList.toggle("quiet", !!S.playing && !bar.matches(":hover, :focus-within"));
     if (!S.playing) return;
-    const E = toE(S.t); if (E === lastE) return; lastE = E;
+    const E = nowE(); if (E === lastE) return; lastE = E;
     const L = list(); let i = -1;
     L.forEach((c, j) => { if (c.old) return; const a = toE(c.t), b = c.end != null ? toE(c.end) : a + 0.6; if (E >= a - 0.05 && E <= b) i = j; });
     if (i >= 0 && i !== C.cur && !bar.matches(":hover, :focus-within")) { C.cur = i; render(true); draw(); }
