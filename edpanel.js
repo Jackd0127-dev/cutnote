@@ -68,25 +68,26 @@
   const one = v => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
   const kindOf = c => c.type === "cap" ? "caption" : c.type === "audio" ? "audio" : c.type === "video" ? "broll" : "overlay";
   const what = c => `${c.id}${c.text ? ` “${one(c.text).slice(0, 40)}”` : ""}`;
+  // "Before" beside an added clip: the footage that played on from there
+  const beforeT = (ss, i) => { for (let k = i - 1; k >= 0; k--) if (!srcN(ss[k].in)) return Math.max(0, ss[k].out - 0.05); const n = ss.find(s => !srcN(s.in)); return n ? n.in : 0; };
   function list() {
     const L = [], ed = S.ed || {}, ss = segs(), st0 = segStarts(), D = progDur();
     const capsIn = (a, b) => S.clips.filter(c => c.type === "cap" && c.start < b && c.end > a).map(c => c.text).join(" ").replace(/\s+/g, " ").trim().slice(0, 90);
     if (seqEdited()) {
-      const sorted = [...ss].sort((a, b) => a.in - b.in), rem = []; let cur = 0;
-      for (const s of sorted) { if (s.in > cur + 0.01) rem.push([cur, s.in]); cur = Math.max(cur, s.out); }
-      if (cur < S.dur - 0.01) rem.push([cur, S.dur]);
-      for (const [a, b] of rem) {
-        const nx = ss.findIndex(s => s.in >= b - 0.01), E = nx >= 0 ? st0[nx] : D, c = capsIn(a, b);
+      for (const [a, b] of cutsOf(ss)) {
+        const nx = ss.findIndex(s => !srcN(s.in) && s.in >= b - 0.01), E = nx >= 0 ? st0[nx] : D, c = capsIn(a, b);
         L.push({ ic: "cut", title: `Cut ${(b - a).toFixed(2)} s`, sub: `${fmt(a)}–${fmt(b)} of the footage${c ? `: “${c}”` : ""}`, E, bt: a + Math.min(0.12, (b - a) / 2), sel: nx >= 0 ? { kind: "seg", i: nx } : null });
       }
-      for (let i = 1; i < ss.length; i++) if (ss[i].in < ss[i - 1].in)
-        L.push({ ic: "move", title: "Moved a piece of footage", sub: `${fmt(ss[i].in)}–${fmt(ss[i].out)} now plays after ${fmt(ss[i - 1].in)}–${fmt(ss[i - 1].out)}`, E: st0[i], bt: ss[i].in, sel: { kind: "seg", i } });
+      ss.forEach((s, i) => { if (srcN(s.in)) L.push({ ic: "seg", title: `Added “${one(clipName(srcN(s.in))).slice(0, 50)}”`, sub: `${(mediaOf(srcN(s.in)) || {}).img ? "A picture" : srcRange(s.in, s.out).replace(clipName(srcN(s.in)) + " ", "")} · ${segLen(s).toFixed(2)} s in the footage`, E: st0[i], bt: beforeT(ss, i), at: s.in, sel: { kind: "seg", i } }); });
+      const own = ss.map((s, i) => [s, i]).filter(([s]) => !srcN(s.in));
+      for (let k = 1; k < own.length; k++) { const [s, i] = own[k], w = own[k - 1][0]; if (s.in < w.in)
+        L.push({ ic: "move", title: "Moved a piece of footage", sub: `${fmt(s.in)}–${fmt(s.out)} now plays after ${fmt(w.in)}–${fmt(w.out)}`, E: st0[i], bt: s.in, sel: { kind: "seg", i } }); }
     }
     ss.forEach((s, i) => {
       const bits = [spOf(s) !== 1 && (spOf(s) < 1 ? `slow motion ${spOf(s)}×` : `sped up ${spOf(s)}×`), s.rev && "reversed", s.flipH && "mirrored", s.flipV && "flipped upside down",
-        s.crop && "cropped", s.mute && "audio taken out", s.vol != null && `volume ${Math.round(s.vol * segBaseVol() * 100)}%`, s.fadeIn > 0 && `fades in ${(+s.fadeIn).toFixed(1)} s`,
+        s.crop && "cropped", s.mute && "audio taken out", s.vol != null && `volume ${Math.round(s.vol * segBaseVol(s) * 100)}%`, s.fadeIn > 0 && `fades in ${(+s.fadeIn).toFixed(1)} s`,
         s.fadeOut > 0 && `fades out ${(+s.fadeOut).toFixed(1)} s`, s.op != null && `opacity ${Math.round(s.op * 100)}%`, s.tf && `scaled ${Math.round((s.tf.s || 1) * 100)}%${s.tf.dx || s.tf.dy ? " and moved" : ""}`].filter(Boolean);
-      if (bits.length) L.push({ ic: spOf(s) !== 1 ? "speed" : "seg", title: `Footage: ${bits[0]}`, sub: `${fmt(s.in)}–${fmt(s.out)}${bits.length > 1 ? " · " + bits.slice(1).join(", ") : ""}`, E: st0[i], bt: s.in, sel: { kind: "seg", i } });
+      if (bits.length) L.push({ ic: spOf(s) !== 1 ? "speed" : "seg", title: `Footage: ${bits[0]}`, sub: `${srcRange(s.in, s.out)}${bits.length > 1 ? " · " + bits.slice(1).join(", ") : ""}`, E: st0[i], bt: srcN(s.in) ? beforeT(ss, i) : s.in, at: s.in, sel: { kind: "seg", i } });
     });
     for (const [key, o] of Object.entries(ed.clips || {})) {
       const c = clipBy(key); if (!c) continue;
@@ -106,12 +107,12 @@
       L.push({ ic: "frame", title: `${isMainKey(key) ? "Your footage" : one(o.name || key)} on the frame`, sub: bits.join(" · "), E: toE(t), bt: c ? c.start + Math.min(0.4, (c.end - c.start) / 2) : t, at: t, sel: c && !eff(c).del ? { kind: "clip", key } : null });
     }
     for (const it of sfxItems()) {
-      const k = it.kind === "music" ? "music" : it.kind === "blur" ? "blur" : it.kind === "ext" ? "ext" : "sfx", off = swOf("sfx:" + it.u);
-      const title = k === "music" ? `Music “${one(it.name || it.file)}”` : k === "blur" ? "Blurred part of the frame" : k === "ext" ? "Footage audio on its own track" : `Sound “${one(it.name || it.id)}”`;
+      const k = it.kind === "clip" ? "top" : it.kind === "music" ? "music" : it.kind === "blur" ? "blur" : it.kind === "ext" ? "ext" : "sfx", off = swOf("sfx:" + it.u);
+      const title = k === "top" ? `“${one(it.name)}” plays on top` : k === "music" ? `Music “${one(it.name || it.file)}”` : k === "blur" ? "Blurred part of the frame" : k === "ext" ? "Footage audio on its own track" : `Sound “${one(it.name || it.id)}”`;
       const sub = `${fmt(toE(it.start))}–${fmt(toE(it.start) + it.dur)}${k === "music" || k === "sfx" ? ` · volume ${Math.round((it.vol == null ? 1 : it.vol) * 100)}%` : ""}${off.mute || off.hide ? " · switched off" : ""}`;
-      L.push({ ic: k, title, sub, E: toE(it.start), bt: it.start + Math.min(0.3, it.dur / 2), at: it.start + Math.min(0.3, it.dur / 2), sel: { kind: "clip", key: "sfx:" + it.u } });
+      L.push({ ic: k, title, sub, E: toE(it.start), bt: srcN(it.start) ? beforeT(ss, Math.max(0, ss.findIndex(s => it.start >= s.in && it.start < s.out))) : it.start + Math.min(0.3, it.dur / 2), at: it.start + Math.min(0.3, it.dur / 2), sel: { kind: "clip", key: "sfx:" + it.u } });
     }
-    const NAMES = { prog: "Footage", wave: "Footage audio", lib: "Library", video: "B-roll", other: "Overlays", cap: "Captions", blur: "Blur", audio: "Sound", sfx: "Sound FX", ext: "Audio", music: "Music" };
+    const NAMES = { top: "Clips on top", prog: "Footage", wave: "Footage audio", lib: "Library", video: "B-roll", other: "Overlays", cap: "Captions", blur: "Blur", audio: "Sound", sfx: "Sound FX", ext: "Audio", music: "Music" };
     for (const [k, o] of Object.entries(ed.lanes || {})) {
       if (k === "clips") { const n = Object.values(o || {}).filter(x => x && (x.hide || x.mute)).length; if (n) L.push({ ic: "hide", title: `${n} clip${n === 1 ? "" : "s"} switched off`, sub: "Hidden or muted from their row's eye or speaker", E: S.t, sel: null, here: true }); continue; }
       if (o.hide || o.mute) L.push({ ic: "hide", title: `${NAMES[k] || k} track ${o.hide ? "switched off" : "muted"}`, sub: "The whole track", E: S.t, sel: null, here: true });
@@ -125,7 +126,8 @@
   function render() {
     ED.list = list();
     const n = ED.list.length;
-    $("#edpN").textContent = n ? `${n} ${n === 1 ? "edit" : "edits"} · not in the build yet` : "Nothing changed yet";
+    P.querySelector("footer p").textContent = S.comp && S.comp.kind === "video" ? "Export cut saves them as a new video. Pick one to see it before and after." : "Ask Claude to bake these into the build. Pick one to see it before and after.";
+    $("#edpN").textContent = n ? `${n} ${n === 1 ? "edit" : "edits"} · ${S.comp && S.comp.kind === "video" ? "not exported yet" : "not in the build yet"}` : "Nothing changed yet";
     if (!n) { B.innerHTML = `<div class="none">No timeline edits on this version.<br>Cut, trim or move something and it shows here.</div>`; return; }
     B.innerHTML = ED.list.map((it, i) => `<button type="button" class="edc${i === ED.pick ? " on" : ""}" data-i="${i}">${CnIcons.tile(it.ic, "sm")}<span class="tx"><span class="tt"><b></b>${it.here ? "" : `<span class="when">${fmt(it.E)}</span>`}</span><small></small></span></button>`).join("");
     B.querySelectorAll(".edc").forEach((el, i) => { el.querySelector("b").textContent = ED.list[i].title; const sm = el.querySelector("small"); if (ED.list[i].sub) sm.textContent = ED.list[i].sub; else sm.remove(); });

@@ -30,7 +30,7 @@
     --fix: #ff8070; --change: #b29dff; --remember: #5bd0e4; --done: #4a4a4a;
     --fix-text: #ff8b7d; --change-text: #bba8ff; --remember-text: #6dd6e8;
     --warn: #f6b84d; --ok: #c6f432; --danger: #ff8070;
-    --video: #3d6fd6; --audio: #2f9e6a; --sfx: #ffa53d; --blur: #8b9cff; --blur-ink: #0c1238; --cap: #c9ccd1; --cap-ink: #111; --other: #9a6bd8;
+    --video: #3d6fd6; --audio: #2f9e6a; --sfx: #ffa53d; --top: #0f8fa6; --blur: #8b9cff; --blur-ink: #0c1238; --cap: #c9ccd1; --cap-ink: #111; --other: #9a6bd8;
     --music: #ee74b8; --music-ink: #2b0619; --music-soft: rgba(238,116,184,.14); --music-text: #f59acb; --tl-fade: rgba(0,0,0,.55);
     --shadow: 0 14px 36px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.05);
     --shadow-sm: 0 2px 8px rgba(0,0,0,.6);
@@ -54,7 +54,7 @@
     --fix: #ec5f55; --change: #8065f2; --remember: #1ba7bf; --done: #b3b7bd;
     --fix-text: #b73a31; --change-text: #5a3fd1; --remember-text: #0a7284;
     --warn: #a86200; --ok: #4f7a00; --danger: #c63d33;
-    --video: #4a7be0; --audio: #2a9464; --sfx: #ffa53d; --blur: #7d8ff5; --blur-ink: #0c1238; --cap: #dfe1e5; --cap-ink: #16171a; --other: #8a5bd0;
+    --video: #4a7be0; --audio: #2a9464; --sfx: #ffa53d; --top: #0f9db5; --blur: #7d8ff5; --blur-ink: #0c1238; --cap: #dfe1e5; --cap-ink: #16171a; --other: #8a5bd0;
     --music: #e86aae; --music-ink: #2b0619; --music-soft: rgba(214,69,143,.1); --music-text: #b0306f; --tl-fade: rgba(255,255,255,.5);
     --shadow: 0 12px 32px rgba(20,22,26,.14), 0 2px 6px rgba(20,22,26,.08);
     --shadow-sm: 0 2px 8px rgba(20,22,26,.1);
@@ -76,13 +76,14 @@
   button { -webkit-tap-highlight-color: transparent; }
   :focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
   .mono { font-variant-numeric: tabular-nums; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
-  #app { display: grid; height: 100vh; grid-template-columns: minmax(0, 1fr) 372px; grid-template-rows: 52px minmax(0, 1fr) auto; transition: grid-template-columns .32s cubic-bezier(.22,1,.36,1); }
-  #app.side-off { grid-template-columns: minmax(0, 1fr) 0px; }
+  #app { display: grid; height: 100vh; --foot: 0px; grid-template-columns: var(--foot) minmax(0, 1fr) 372px; grid-template-rows: 52px minmax(0, 1fr) auto; transition: grid-template-columns .32s cubic-bezier(.22,1,.36,1); }
+  #app.side-off { grid-template-columns: var(--foot) minmax(0, 1fr) 0px; }
+  #app.foot-on { --foot: 284px; }
   #app.side-off > aside { border-left-color: transparent; }
   #sideBtn.on { color: var(--ink); }
 
   /* header */
-  header { grid-column: 1 / 3; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 16px;
+  header { grid-column: 1 / 4; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 16px;
     border-bottom: 1px solid var(--line); background: var(--panel); min-width: 0; }
   .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .logo { width: 24px; height: 24px; border-radius: 7px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; flex: none; }
@@ -144,7 +145,7 @@
   .dd-o.act { background: var(--raise); }
 
   /* stage */
-  #stage { container-type: inline-size; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; min-width: 0; overflow: hidden; padding: 16px; background: var(--stage); }
+  #stage { grid-row: 2; grid-column: 2; container-type: inline-size; position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; min-width: 0; overflow: hidden; padding: 16px; background: var(--stage); }
   #frame { position: relative; background: var(--frame-bg); border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), var(--shadow); flex: none; }
   #frame > * { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   #frame.pz-anim { transition: width .24s cubic-bezier(.22,1,.36,1), height .24s cubic-bezier(.22,1,.36,1), translate .24s cubic-bezier(.22,1,.36,1); }
@@ -313,7 +314,7 @@
   #tools .size { font-size: 11px; font-weight: 600; }
 
   /* notes sidebar */
-  aside { grid-row: 2 / 4; grid-column: 2; border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; position: relative; overflow: hidden; overflow: clip; }
+  aside { grid-row: 2 / 4; grid-column: 3; border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; position: relative; overflow: hidden; overflow: clip; }
   /* (clip: focus or scrollIntoView inside an off-screen panel can't scroll the sidebar sideways; the script below covers browsers without it) */
   /* inspector: edits the piece selected on the frame */
   #insp { position: absolute; inset: 0; z-index: 5; background: var(--panel); display: flex; flex-direction: column; transform: translateX(102%); transition: transform .22s cubic-bezier(.2,.8,.2,1); visibility: hidden; }
@@ -513,7 +514,7 @@
   .empty svg { width: 34px; height: 34px; color: var(--faint); display: block; margin: 0 auto 10px; }
 
   /* transport + timeline */
-  #bottom { grid-column: 1; border-top: 1px solid var(--line); background: var(--panel); min-width: 0; }
+  #bottom { grid-row: 3; grid-column: 1 / 3; border-top: 1px solid var(--line); background: var(--panel); min-width: 0; }
   /* row 1: transport (frame back, play, frame forward, the time readout, the I–O range) and the timeline zoom */
   #transport { display: flex; align-items: center; gap: 8px; padding: 8px 12px 6px; min-width: 0; }
   #transport .sp { flex: 1 1 0; min-width: 0; }
@@ -682,8 +683,8 @@
   @media (prefers-reduced-motion: reduce) { #cnTip { transform: none; } }
   @media (max-width: 900px) {
     /* narrow screens: the page scrolls; the sidebar stacks under the timeline with real height (it used to collapse to 0) */
-    #app { grid-template-columns: 1fr; grid-template-rows: 52px 52vh auto auto; height: auto; min-height: 100vh; }
-    #app.side-off { grid-template-columns: 1fr; }
+    #app, #app.side-off, #app.foot-on { grid-template-columns: minmax(0, 1fr); grid-template-rows: 52px 52vh auto auto; height: auto; min-height: 100vh; }
+    header, #stage, #bottom { grid-column: 1; }
     aside { grid-row: 4; grid-column: 1; border-left: 0; border-top: 1px solid var(--line); height: 78vh; min-height: 420px; max-height: none; }
     #app.side-off > aside { display: none; }
     header { overflow-x: auto; scrollbar-width: none; }
@@ -784,6 +785,7 @@
     <button class="ib icon" id="themeBtn" data-tip="Light or dark mode (⇧D)" aria-label="Light or dark mode"><svg><use href="#i-sun"/></svg></button>
     <button class="ib icon" id="helpBtn" data-tip="Keyboard shortcuts (?): every key, and a place to try them" aria-label="Keyboard shortcuts">?</button>
   </header>
+  <section id="foot" aria-label="Footage"></section>
   <main id="stage">
     <button type="button" id="sideShow" data-tip="Show the sidebar (⇧\)" data-tip-pos="left"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4L6 8l4 4"/></svg><span>Notes · Library · Captions</span></button>
     <div id="frame"></div>
@@ -990,9 +992,9 @@ function toast(msg, opts) {
   bn.querySelector(".bn-x").onclick = close;
   w._fill(text, kind, opts);
   host.appendChild(w);
-  // at most four at once: the oldest that closes by itself makes room
+  // at most two at once, so quick edits don't bury the video: the oldest that closes by itself makes room
   const open = [...host.children].filter(x => !x.classList.contains("out"));
-  if (open.length > 4) { const old = open.find(x => x !== w && !x._sticky); if (old) old._api.close(); }
+  if (open.length > 2) { const old = open.find(x => x !== w && !x._sticky); if (old) old._api.close(); }
   requestAnimationFrame(() => requestAnimationFrame(() => w.classList.add("in")));
   w._arm(ms);
   return w._api;
@@ -1252,7 +1254,7 @@ function videoAdapter(src) {
     setRate(r) { v.playbackRate = r; },
   };
   v.addEventListener("loadedmetadata", () => {
-    if (S.player !== a) return;   // switched away before it loaded
+    if (!S.player || (S.player.base || S.player) !== a) return;   // switched away before it loaded
     if (v.videoWidth && v.videoHeight) setCanvas(v.videoWidth, v.videoHeight);
     a.ready = true;
     // a plain video file edits as one footage clip: cut, trim, reorder, reframe, then Export cut
@@ -1276,22 +1278,22 @@ async function loadComp(id, keepTime) {
   DD.comp.set(c.id); err("");
   if (c.kind === "video") S.clips = [];
   const url = (c.kind === "code" ? "/comp/" : "/f/") + encodeURI(c.id) + "?v=" + c.mtime;
-  if (S.player) { try { S.player.pause(); } catch {} }
+  if (S.player) { try { S.player.pause(); S.player.drop && S.player.drop(); } catch {} }
   if (c.kind === "code") await parseClips(url);
   if (S.comp !== c) return;   // another version was picked while this one loaded
-  const a = c.kind === "code" ? codeAdapter(url) : videoAdapter(url);
-  $("#frame").replaceChildren(a.el, ink, feBox, RF.el);
+  const a = FootPlayer(c.kind === "code" ? codeAdapter(url) : videoAdapter(url));   // also plays the clips added from the Footage sidebar
+  $("#frame").replaceChildren(a.el, a.wrap, ink, feBox, RF.el);
   if (INK.draft.length && (!S.comp || c.id !== INK.draftComp)) { INK.draft = []; updateAt(); }
   S.player = a; S.playing = false;
   a.ondur = () => { const d = a.duration(); if (d && Math.abs(d - S.dur) > 0.01) { S.dur = d; layoutLanes(); fitView(); } };
   a.onready = () => {
     a.ondur(); a.setRate(S.rate);
-    const t = resume ? Math.min(resume.t, S.dur || resume.t) : 0;
+    const t = resume ? (srcN(resume.t) ? (mediaOf(srcN(resume.t)) ? resume.t : 0) : Math.min(resume.t, S.dur || resume.t)) : 0;
     a.seek(t); S.t = t;
     applyClipEdits();
     if (resume && resume.playing) a.play();
   };
-  layoutLanes();
+  layoutLanes(); TL.mreg = {};
   const se = (S.allEdits || {})[c.id];
   S.ed = edFrom(se);
   FE.sel = null; TL.sel = null; TL.playSeg = null; TL.hist = []; TL.fut = []; UNDO.length = 0; REDO.length = 0; if (window.LibDrawer && LibDrawer.unpick) LibDrawer.unpick(); INK.sel = null; inkBump();
@@ -1334,7 +1336,10 @@ async function parseClips(url) {
   layoutLanes();
 }
 
+const noteT = n => n.clip && srcN(n.t || 0) ? n.clip + " " + fmt(localT(n.t)) : fmt(n.t);   // a note on an added clip says which clip
+const noteEnd = n => n.end == null ? "" : "–" + (srcN(n.end) ? fmt(localT(n.end)) : fmt(n.end));
 function contextAt(t) {
+  if (srcN(t)) return { captions: "", clips: [clipName(srcN(t))] };
   const on = S.clips.filter(c => c.start <= t && t < c.end);
   const caps = on.filter(c => c.type === "cap" && c.text).map(c => c.text);
   return { captions: [...new Set(caps)].join(" / ").slice(0, 300), clips: on.filter(c => c.type !== "cap").map(c => c.id + (c.text && c.type !== "other" ? " (" + c.text + ")" : "")).slice(0, 20) };
@@ -1343,7 +1348,7 @@ function contextAt(t) {
 /* ---------- notes ---------- */
 function visibleNotes() {
   return S.notes.filter(n => (S.filter === "all" || (S.filter === "done") === (n.status === "done")) && (S.allVer || !S.comp || n.comp === S.comp.id))
-    .sort((a, b) => (a.comp === b.comp ? 0 : a.comp < b.comp ? -1 : 1) || a.t - b.t);
+    .sort((a, b) => (a.comp === b.comp ? 0 : a.comp < b.comp ? -1 : 1) || (S.comp && a.comp === S.comp.id ? toE(a.t) - toE(b.t) : 0) || a.t - b.t);
 }
 function renderApprove() {
   const b = $("#approve"), c = S.comp;
@@ -1386,13 +1391,12 @@ function renderNotes() {
     const d = document.createElement("div"), k = ["fix", "change", "remember"].includes(n.kind) ? n.kind : "fix", done = n.status === "done";
     d.className = "note" + (done ? " done" : "") + (S.sel === n.id ? " sel" : "");
     d.dataset.k = k; d.dataset.id = n.id; d.tabIndex = 0;
-    const range = n.end != null ? "–" + fmt(n.end) : "";
     const stale = S.comp && n.comp === S.comp.id && !done && n.compMtime && S.mtime > n.compMtime + 1 ? '<span class="pill stale" title="This version was rebuilt after the note was written">rebuilt</span>' : "";
     const inkTag = (n.drawing && n.drawing.shapes && n.drawing.shapes.length ? '<span class="pill ink" title="Has a drawing: click to see it on the frame">✎ drawing</span>' : "")
       + (n.component && n.component.id ? `<span class="pill ink" title="Library component: Claude builds it here">▦ ${esc(n.component.name || n.component.id)}</span>` : "")
       + (n.about && (n.about.name || n.about.key) ? `<span class="pill about" data-tip="This note is about ${esc(n.about.name || n.about.key)}">◎ ${esc(n.about.name || n.about.key)}</span>` : "");
     const other = S.allVer && S.comp && n.comp !== S.comp.id ? `<div class="ver">${esc(n.label || n.comp)}</div>` : "";
-    d.innerHTML = `<div class="meta"><span class="dot ${done ? "done" : k}"></span><span class="when mono">${fmt(n.t)}${range}</span><span class="kind">${esc(k)}</span>${inkTag}${stale}
+    d.innerHTML = `<div class="meta"><span class="dot ${done ? "done" : k}"></span><span class="when mono">${esc(noteT(n) + noteEnd(n))}</span><span class="kind">${esc(k)}</span>${inkTag}${stale}
       <span class="acts"><button data-a="done" data-tip="${done ? "Reopen: put it back on the to-do list" : "Mark done"}" aria-label="${done ? "Reopen" : "Mark done"}">${ico(done ? "undo" : "check")}</button><button data-a="edit" data-tip="Edit the text" aria-label="Edit">${ico("edit")}</button><button data-a="del" data-tip="Delete the note" aria-label="Delete">${ico("trash")}</button></span></div>
       <div class="tx"></div>${other}${n.reply ? `<div class="reply${done && n.fixRound && n.fixRound === lastFix() ? " fresh" : ""}"><div class="rh">${done ? ico("check") + "Fixed" + (n.doneAt ? ` <i>${esc(fixedWhen(n.doneAt))}</i>` : "") : "Reply"}</div><div class="rt"></div></div>` : ""}`;
     d.querySelector(".tx").textContent = n.text || "";
@@ -1422,16 +1426,17 @@ function startNote() {
   pause(); if (!INK.draft.length) S.noteAt = S.t; updateAt(); $("#text").focus();
 }
 function updateAt() {
-  const r = S.inT != null && S.outT != null && S.outT > S.inT;
+  const r = S.inT != null && S.outT != null && toE(S.outT) > toE(S.inT);
   const marks = INK.draft.length ? " · ✎ " + INK.draft.length + (INK.draft.length === 1 ? " mark" : " marks") : "";
-  $("#atLabel").textContent = (r ? fmt(S.inT) + " – " + fmt(S.outT) : fmt(S.noteAt)) + marks;
+  $("#atLabel").textContent = (r ? srcFmt(S.inT) + " – " + srcFmt(S.outT) : srcFmt(S.noteAt)) + marks;
 }
 async function saveNote() {
   const text = $("#text").value.trim(); if ((!text && !INK.draft.length) || !S.comp) return;
-  const r = S.inT != null && S.outT != null && S.outT > S.inT;
+  const r = S.inT != null && S.outT != null && toE(S.outT) > toE(S.inT);
   const t = r ? S.inT : S.noteAt;
   const note = { comp: S.comp.id, label: S.comp.label, compMtime: S.mtime, t: +t.toFixed(3), end: r ? +S.outT.toFixed(3) : null,
     frame: Math.round(t * FPS), kind: S.kind, text: text || "(see drawing)", context: contextAt(t) };
+  if (srcN(t)) { note.clip = clipName(srcN(t)); note.clipFile = (mediaOf(srcN(t)) || {}).file; }
   if (INK.draft.length) note.drawing = inkExport(INK.draft, t);
   if (S.about) note.about = S.about;
   await noteOp("add", note); noteAbout(null);
@@ -1498,7 +1503,7 @@ $("#notes").addEventListener("keydown", e => { if (e.key === "Enter" && e.target
 $("#copy").onclick = () => {
   const list = S.notes.filter(n => n.status !== "done" && n.comp === (S.comp && S.comp.id)).sort((a, b) => a.t - b.t);
   const txt = `Review notes for ${S.info.video}, ${S.comp.label} (${S.info.notes}):\n` +
-    list.map(n => `- ${fmt(n.t)}${n.end != null ? "–" + fmt(n.end) : ""} [${n.kind}] ${n.text}`).join("\n");
+    list.map(n => `- ${noteT(n)}${noteEnd(n)} [${n.kind}] ${n.text}`).join("\n");
   navigator.clipboard.writeText(txt).then(() => { copyTick($("#copy")); toast("Copied " + list.length + " notes"); }, () => toast("Copy failed"));
 };
 // any copy button: the copy icon turns into a tick, then eases back
@@ -1758,6 +1763,7 @@ ink.addEventListener("pointerdown", e => {
       const hit = pick(p);
       if (!hit && window.BlurFx && BlurFx.down(e, p)) { inkBump(); e.preventDefault(); ink.setPointerCapture(e.pointerId); return; }   // a blur on the frame
       INK.sel = hit; inkBump();
+      if (!hit && window.FootageBar && FootageBar.down(e, p)) { e.preventDefault(); ink.setPointerCapture(e.pointerId); return; }   // a clip on top, or the added clip that's showing
       if (!hit) { if (feDown(e)) { e.preventDefault(); ink.setPointerCapture(e.pointerId); } return; }
       if (typeof TL !== "undefined" && TL.sel) { TL.sel = null; draw(); }
       INK.act = { kind: "move", from: p, orig: JSON.parse(JSON.stringify(selShape())), bm: bbox(selShape()) };
@@ -1777,6 +1783,7 @@ ink.addEventListener("pointerdown", e => {
 });
 ink.addEventListener("pointermove", e => {
   if (window.BlurFx && BlurFx.move(e, inkPos(e))) return;
+  if (window.FootageBar && FootageBar.move(e, inkPos(e))) return;
   if (feMove(e)) return;
   const p = inkPos(e);
   if (INK.act) {
@@ -1805,7 +1812,7 @@ ink.addEventListener("pointermove", e => {
   }
   if (INK.tool === "select") {
     const sh = selShape(), k = sh ? handleAt(bbox(sh), p) : -1;
-    ink.style.cursor = k >= 0 ? (k % 4 === 0 ? "nwse-resize" : k % 4 === 2 ? "nesw-resize" : k % 4 === 1 ? "ns-resize" : "ew-resize") : pick(p) ? "move" : ((window.BlurFx && BlurFx.cursor(p)) || feCursor(e.clientX, e.clientY) || selCursor());
+    ink.style.cursor = k >= 0 ? (k % 4 === 0 ? "nwse-resize" : k % 4 === 2 ? "nesw-resize" : k % 4 === 1 ? "ns-resize" : "ew-resize") : pick(p) ? "move" : ((window.BlurFx && BlurFx.cursor(p)) || (window.FootageBar && FootageBar.cursor(e, p)) || feCursor(e.clientX, e.clientY) || selCursor());
     return;
   }
   ink.style.cursor = "";
@@ -1817,6 +1824,7 @@ ink.addEventListener("pointermove", e => {
 function inkEnd() {
   CutSnap.hide();
   if (window.BlurFx && BlurFx.up()) return;
+  if (window.FootageBar && FootageBar.up()) return;
   if (feUp()) return;
   if (INK.act) {
     const sh = selShape();
@@ -1934,7 +1942,7 @@ function savedInk() {
   return S.notes.filter(n => n.drawing && Array.isArray(n.drawing.shapes) && n.drawing.shapes.length && n.comp === S.comp.id
     && (n.status !== "done" || showDone())
     && (TL.ink || S.sel === n.id || (INK.sel && INK.sel.owner === n.id))   // the Drawings setting off: only the picked note's
-    && (S.t >= n.t - 0.04 && S.t <= (n.end != null ? n.end : n.t + 0.75) || (INK.sel && INK.sel.owner === n.id)));
+    && ((n.end != null ? nowE() >= toE(n.t) - 0.04 && nowE() <= toE(n.end) + 0.01 : S.t >= n.t - 0.04 && S.t <= n.t + 0.75) || (INK.sel && INK.sel.owner === n.id)));
 }
 function drawInk() {
   const W = ink.clientWidth, H = ink.clientHeight;
@@ -1962,9 +1970,9 @@ function drawInk() {
 function inkExport(shapes, t) {
   const W = S.W, H = S.H, c = document.createElement("canvas"); c.width = W; c.height = H;
   const g = c.getContext("2d"); let withFrame = false;
-  const el = S.player && S.player.el;
-  if (el && el.tagName === "VIDEO" && Math.abs(el.currentTime - t) < 0.1) {
-    try { const vw = el.videoWidth, vh = el.videoHeight, k = Math.min(W / vw, H / vh);
+  const n = srcN(t), el = n ? S.player && S.player.mediaEl(n) : S.player && S.player.el;
+  if (el && (el.tagName === "IMG" || (el.tagName === "VIDEO" && Math.abs(el.currentTime - localT(t)) < 0.1))) {
+    try { const vw = el.videoWidth || el.naturalWidth, vh = el.videoHeight || el.naturalHeight, k = Math.min(W / vw, H / vh);
       g.fillStyle = "#000"; g.fillRect(0, 0, W, H); g.drawImage(el, (W - vw * k) / 2, (H - vh * k) / 2, vw * k, vh * k); withFrame = true; } catch {}
   }
   paintShapes(g, shapes, W, H, 1);
@@ -1975,8 +1983,8 @@ function inkExport(shapes, t) {
 /* ---------- transport ---------- */
 function play() {
   if (!S.player) return;
-  if (progDur() && toE(S.t) >= progDur() - 0.05) seekE(0);
-  if (S.loop && S.inT != null && S.outT != null && (S.t < S.inT || S.t >= S.outT)) seek(S.inT);
+  if (progDur() && nowE() >= progDur() - 0.05) seekE(0);
+  if (S.loop && S.inT != null && S.outT != null && (nowE() < toE(S.inT) - 1e-3 || nowE() >= toE(S.outT) - 1e-3)) seek(S.inT);
   if (S.rate > 16) { S.player.pause(); S.drive = { last: performance.now(), seekAt: 0 }; S.playing = true; S.follow = true; return; }
   S.drive = null; S.player.play(); S.playing = true; S.follow = true;
 }
@@ -1984,27 +1992,27 @@ function pause() { S.drive = null; if (S.player) S.player.pause(); S.playing = f
 // over 16× (the most a browser plays): move the playhead ourselves and show the frame it lands on
 function driveStep() {
   const now = performance.now(), dv = S.drive, dt = Math.min(0.1, (now - dv.last) / 1000); dv.last = now;
-  let E = toE(S.t) + dt * S.rate;
+  let E = nowE() + dt * S.rate;
   if (S.loop && S.inT != null && S.outT != null && E >= toE(S.outT)) E = toE(S.inT);
   else if (E >= progDur()) { if (S.loop) E = 0; else { pause(); seekE(progDur()); return; } }
-  S.t = toS(E);
+  S.t = toS(E); TL.playSeg = segAtE(E);
   if (now - dv.seekAt > 33 && !(S.player.busy && S.player.busy())) { dv.seekAt = now; S.player.seek(S.t); }
 }
 function toggle() { S.playing ? pause() : play(); }
 function seek(t, exact = false) {
-  if (typeof TL !== "undefined") TL.playSeg = null;
-  t = Math.max(0, Math.min(S.dur || t, t));
+  if (typeof TL !== "undefined") TL.playSeg = TL.landI = null;
+  { const n = srcN(t); t = Math.max(srcLo(n), Math.min(srcHi(n) || t, t)); }
   if (!exact) t = Math.round(t * FPS) / FPS;
   S.t = t; if (S.player) S.player.seek(t); draw(); tc();
 }
 function step(d) {
   pause();
   // The composition clock quantises seeks to frames. Step on the program grid before mapping cuts.
-  const frame = Math.round(toE(S.t) * FPS) + Math.round(d * FPS);
+  const frame = Math.round(nowE() * FPS) + Math.round(d * FPS);
   const end = progDur(), E = Math.max(0, Math.min(end, frame / FPS)), v = S.view;
   if (E < v.start || E > v.start + v.len)
     v.start = Math.max(0, Math.min(end - v.len, E - v.len / 2));
-  seek(toS(E), true);
+  seekE(E, true);
 }
 /* ---------- speed: the menu's presets, plus Custom (0.1× to 100×: the slider moves in 0.1 steps, a typed speed can be anything) ---------- */
 const RATES = [0.25, 0.5, 1, 1.5, 2];
@@ -2045,15 +2053,15 @@ function saveOutSpeed(v) {   // v = 0 switches it off
 }
 function showRange() {
   const r = $("#range");
-  const a = S.inT != null ? fmt(S.inT) : "–", b = S.outT != null ? fmt(S.outT) : "–";
+  const a = S.inT != null ? esc(srcFmt(S.inT)) : "–", b = S.outT != null ? esc(srcFmt(S.outT)) : "–";   // (an added clip's file name is in there)
   if (S.inT != null || S.outT != null) r.innerHTML = '<span class="rl"><b>I</b> ' + a + " <b>O</b> " + b + '</span><span class="rs">' + a + "–" + b + "</span>";
   else r.textContent = "";
   updateAt(); draw();
 }
 // the readout: current program time, the length, the frame number, and the source time when the cut differs.
 function tc() {
-  const E = toE(S.t), ed = seqEdited(), D = progDur();
-  const a = fmt(E), tot = fmt(D), f = String(Math.round(E * FPS)), src = ed ? fmt(S.t) : "";
+  const E = nowE(), ed = seqEdited(), D = progDur();
+  const a = fmt(E), tot = fmt(D), f = String(Math.round(E * FPS)), src = ed ? srcFmt(S.t) : "";
   if (tc.d !== D) {
     tc.d = D;
     $("#tcF").style.minWidth = Math.max(1, String(Math.round(Math.max(D, S.dur || 0) * FPS)).length) + "ch";
@@ -2162,7 +2170,7 @@ document.addEventListener("keydown", e => {
     if (K === "z") { e.preventDefault(); if (e.shiftKey) redoAny(); else undoAny(); }
     else if (K === "y" && !e.shiftKey) { e.preventDefault(); redoAny(); }
     else if (CNK.control(t)) return;   // a focused switch or slider: only undo / redo reach the editor
-    else if (K === "b" || K === "k" || k === "\\") { e.preventDefault(); tlBladeAt(toE(S.t)); }      // split at playhead (FCP/Resolve ⌘B, Premiere ⌘K): a selected music clip, else the footage
+    else if (K === "b" || K === "k" || k === "\\") { e.preventDefault(); tlBladeAt(nowE()); }      // split at playhead (FCP/Resolve ⌘B, Premiere ⌘K): a selected music clip, else the footage
     else if (k === "=" || k === "+") { e.preventDefault(); zoomBy(1 / 1.6); }
     else if (k === "-") { e.preventDefault(); zoomBy(1.6); }
     else if (K === "l") { e.preventDefault(); $("#loop").click(); }
@@ -2182,6 +2190,7 @@ document.addEventListener("keydown", e => {
   else if (K === "p") { setTool(INK.tool === "pen" ? "select" : "pen"); tlSetTool("select"); }
   else if (K === "r") { setTool(INK.tool === "box" ? "select" : "box"); tlSetTool("select"); }
   else if (K === "h") inkToggle();
+  else if (K === "f" && !e.shiftKey) { if (window.FootageBar) FootageBar.toggle(); }
   else if (K === "d" && e.shiftKey) $("#themeBtn").click();
   else if (K === "s" && e.shiftKey) $("#tlSnap").click();
   else if (K === "s") $("#tlSnap").click();
@@ -2200,8 +2209,8 @@ document.addEventListener("keydown", e => {
   else if (K === "j") { pause(); step(-1); }
   else if (k === "Home") seekE(0);
   else if (k === "End") seekE(progDur());
-  else if (K === "i") { S.inT = S.t; if (S.outT != null && S.outT <= S.inT) S.outT = null; showRange(); }
-  else if (K === "o") { S.outT = S.t; if (S.inT != null && S.inT >= S.outT) S.inT = null; showRange(); }
+  else if (K === "i") { S.inT = S.t; if (S.outT != null && toE(S.outT) <= toE(S.inT)) S.outT = null; showRange(); }
+  else if (K === "o") { S.outT = S.t; if (S.inT != null && toE(S.inT) >= toE(S.outT)) S.inT = null; showRange(); }
   else if (K === "x") { S.inT = S.outT = null; S.loop = false; $("#loop").classList.remove("on"); showRange(); }
   else if (k === "Escape" && RF.editing) RF.done();
   else if (k === "Escape") { FE.sel = null; TL.sel = null; INK.sel = null; inkBump(); tlSetTool("select"); setTool("select"); draw(); }
@@ -2212,8 +2221,8 @@ document.addEventListener("keydown", e => {
   // notes
   else if (K === "n" || K === "m") { e.preventDefault(); startNote(); }
   else if (k === "[" || k === "]") {
-    const ns = visibleNotes().filter(n => n.comp === S.comp.id).sort((a, b) => a.t - b.t);
-    const n = k === "]" ? ns.find(n => n.t > S.t + 0.02) : [...ns].reverse().find(n => n.t < S.t - 0.02);
+    const ns = visibleNotes().filter(n => n.comp === S.comp.id).sort((a, b) => toE(a.t) - toE(b.t)), at = nowE();
+    const n = k === "]" ? ns.find(n => toE(n.t) > at + 0.02) : [...ns].reverse().find(n => toE(n.t) < at - 0.02);
     if (n) { pause(); S.sel = n.id; seek(n.t); renderNotes(); }
   }
   // AI edits (changes.js)
@@ -2235,7 +2244,7 @@ const HELP = [
   [["Notes and drawing", [["New note", ["N", "M"]], ["Previous / next note", ["[", "]"]], ["Scribble", ["P"]], ["Box", ["R"]], ["Show / hide drawings", ["H"]], ["Delete a selected mark", ["⌫"]],
     ["Move an overlay (hold ⇧ to keep it straight)", ["drag it"]], ["Move without snapping to guides", ["hold", "⌥"]], ["Resize an overlay", ["drag a corner"]], ["Change its text", ["double-click"]]]],
    ["AI edits", [["Previous / next edit", [",", "."]], ["Show / tuck the edits bar", ["E"]]]],
-   ["View", [["Light / dark mode", ["⇧D"]], ["Hide / show the sidebar", ["⇧\\"]], ["This sheet", ["?"]]]]],
+   ["View", [["Light / dark mode", ["⇧D"]], ["Footage: open / close", ["F"]], ["Hide / show the sidebar", ["⇧\\"]], ["This sheet", ["?"]]]]],
 ];
 const KEYNAME = { "Space": " ", "←": "ArrowLeft", "→": "ArrowRight", "↑": "ArrowUp", "↓": "ArrowDown", "Esc": "Escape", "⌫": "Backspace", "⏎": "Enter", "−": "-", "⌘": "Meta", "⌥": "Alt", "⇧": "Shift", "Home": "Home", "End": "End" };
 const isKeyLabel = s => s === "⌘" || s === "⌥" || /^[⇧⌘⌥]*(.|Space|Esc|Home|End|[←→↑↓⌫⏎−])$/.test(s);
@@ -2332,10 +2341,10 @@ function frame() {
     const playing = S.playing;
     const was = TL.prevPlaying; TL.prevPlaying = playing;
     seqTick(); mediaWatch();
-    if (S.loop && S.playing && S.inT != null && S.outT != null && S.t >= S.outT) seek(S.inT);
+    if (S.loop && S.playing && S.inT != null && S.outT != null && nowE() >= toE(S.outT) - 1e-3) seek(S.inT);
     // loop with no I–O range: the whole video starts again when it reaches the end
-    if (S.loop && (S.inT == null || S.outT == null) && was && !S.playing && toE(S.t) >= progDur() - 3 / FPS) play();
-    const E = toE(S.t);
+    if (S.loop && (S.inT == null || S.outT == null) && was && !S.playing && nowE() >= progDur() - 3 / FPS) play();
+    const E = nowE();
     if (S.playing && S.follow && TL.follow !== false && (E > S.view.start + S.view.len * .92 || E < S.view.start)) S.view.start = Math.max(0, Math.min(progDur() - S.view.len, E - S.view.len * .1));
     tc(); draw();
   }
@@ -2360,7 +2369,7 @@ async function poll() {
   setTimeout(poll, 1200);
 }
 function fillComps() {
-  DD.comp.setItems(S.info.comps.map(c => { const l = c.label.replace(/^(Video|Render): /, ""); return { value: c.id, label: l, short: l, group: c.kind === "code" ? "Live code" : "Video files" }; }));
+  DD.comp.setItems(S.info.comps.map(c => { const l = c.label.replace(/^(Video|Render): /, ""); return { value: c.id, label: l, short: l, group: c.kind === "code" ? "Live code" : /^Footage\//.test(c.id) ? "Footage" : "Video files" }; }));
 }
 
 /* ---------- canvas size + delivery format (reframe) ---------- */
@@ -2399,7 +2408,7 @@ function pzTo(z, cx, cy, anim) {   // zoom to z keeping the screen point (cx, cy
 }
 // a click on the grey round the video lets go of whatever is selected (a piece on the frame, a drawing, a clip, a component)
 $("#stage").addEventListener("pointerdown", e => {
-  if (e.button !== 0 || e.target.closest("#frame, #tools, #pzChip, #sideShow, #banners, button, input, textarea, [role=dialog], [role=menu]")) return;
+  if (e.button !== 0 || e.target.closest("#frame, #tools, #toolsBtn, #pzChip, #sideShow, #banners, button, input, textarea, [role=dialog], [role=menu]")) return;
   if (typeof FE !== "undefined" && FE.sel) { inspCommit(); feSelect(null); }
   if (INK.sel) { INK.sel = null; inkBump(); }
   if (TL.sel) TL.sel = null;
@@ -2422,7 +2431,7 @@ $("#stage").addEventListener("wheel", e => {
   });
 }
 function fitTools() {
-  const t = $("#tools"), room = $("#stage").clientHeight - 32;
+  const t = $("#tools"), room = $("#stage").clientHeight - 80;   // under the Footage button (footage.js)
   if (!room) return;
   t.classList.remove("compact", "row");
   if (t.scrollHeight > room + 1) t.classList.add("compact");
@@ -2558,6 +2567,7 @@ document.addEventListener("DOMContentLoaded", init);
     setInterval(() => document.querySelectorAll("input[type=range]").forEach(el => { if (el.offsetParent && el._v !== el.value) { el._v = el.value; fill(el); } }), 400);
   })();
 </script>
+<script src="/footage.js"></script>
 <script src="/library.js"></script>
 <script src="/clipfx.js"></script>
 <script src="/clippanel.js"></script>

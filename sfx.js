@@ -182,7 +182,7 @@
     if (e.target.closest('[data-act="tipx"]')) { try { localStorage.setItem("cutnote:tip:sfx", "off"); } catch {} e.target.closest(".lp-tip").remove(); return; }
     const row = e.target.closest(".sx-row"); if (!row || SX.dragged) return;
     const x = SX.list.find(s => s.id === row.dataset.id); if (!x) return;
-    if (e.target.closest('[data-act="add"]')) { if (S.playing) pause(); sfxAdd(x, toE(S.t)); return; }
+    if (e.target.closest('[data-act="add"]')) { if (S.playing) pause(); sfxAdd(x, nowE()); return; }
     preview(x.id);
   }
 
@@ -201,7 +201,7 @@
         const g = (TL.geom || []).find(g => g.ln.type === "sfx" && oy >= g.y - 2 && oy < g.y + g.h + 2);
         return { where: "tl", E, row: g ? g.ln.row : null, label: "at " + fmt(E) };
       }
-      if (ev.clientX >= fr.left && ev.clientX <= fr.right && ev.clientY >= fr.top && ev.clientY <= fr.bottom) return { where: "video", E: toE(S.t), row: null, label: "at the playhead" };
+      if (ev.clientX >= fr.left && ev.clientX <= fr.right && ev.clientY >= fr.top && ev.clientY <= fr.bottom) return { where: "video", E: nowE(), row: null, label: "at the playhead" };
       return null;
     };
     const mv = ev => {

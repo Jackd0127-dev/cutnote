@@ -32,6 +32,11 @@ It runs on your machine and needs no account or upload. It is one Python file pl
   - Click your own footage on the frame to move or resize it, like any overlay.
   - Timeline settings: snapping, magnetic timeline (clips stay stuck to the footage when you cut it, or keep their place in time), loop playback (the in/out range or the whole video), follow the playhead, filmstrip.
   - Undo and redo, zoom, and a filmstrip and waveform for the main footage.
+- **All your footage in one project.** Press <kbd>F</kbd> (or the film button at the top left of the video) to open the **Footage** sidebar: every video and picture in the folder you opened, grouped by subfolder. It's closed until you want it, and while it's open the drawing tools fold into one small button.
+  - Hover a clip to see it move, click it to preview it, and drag the ends of the bar to choose the part you want.
+  - **Add at playhead**, or drag it onto the Footage track, to cut it into your video. **Put on top**, or drag it onto the video or an empty part of the timeline, to play it over your video: move it, pull a corner to resize it, or fill the frame.
+  - Added clips edit like any other piece: trim, slip, roll, split, speed, volume, fades, crop, mirror, copy and paste, notes and undo. **Export cut** brings every clip to your video's size, frame rate and colours, HDR phone clips included (with a recent ffmpeg).
+  - **+** adds files to the project's `Footage` folder, and so does dropping them in from Finder. Nothing is ever overwritten.
 - **Sound effects.** The **Sounds** tab has 50 original sound effects (whooshes, pops, clicks, UI dings, impacts, risers, glitches, cartoon, money, camera), all synthesized by `library/sfx/make_sfx.py`, so they're free to use. Click one to hear it, drag it onto the timeline or press **+** to add it at the playhead. Sounds sit on their own **Sound FX** track with a waveform: drag to move, pull an edge to trim, set the volume. They play live, **Export cut** mixes them in, and your AI assistant adds them to compositions.
 - **Music.** Ask your AI assistant to find music for the video: it saves two to four tracks in a `Music` folder inside the folder you opened, with a `Music/music.json` that says what each one is and why it fits. The **Music** tab lists them with artist, BPM, length, mood and source. Press play on one to hear it with your video from the playhead, then press **Add** (it starts at 0:00) or drag it onto the timeline. It sits on its own **Music** track at 25% volume with a 1.5 s fade out: drag to move it, pull an edge to trim, cut it with the blade or <kbd>⌘B</kbd> (delete a piece and the rest closes up), and set its level (in % and dB) and fades in the **Sound** panel. **Export cut** mixes it in, and your AI assistant bakes it into compositions from the notes. Cutnote never uploads or commits the music files.
 - **Edit what's on screen.** With the Select tool, click any overlay, card or caption on the frame. A sidebar opens where you can:
@@ -167,6 +172,7 @@ If the folder you open is inside a video folder that has a `Project/` folder, Cu
 | <kbd>P</kbd> <kbd>R</kbd> <kbd>H</kbd> | Scribble, box, hide drawings. |
 | Drag, corner, double-click | Move, resize or retype an overlay or caption on the frame. |
 | <kbd>=</kbd> <kbd>−</kbd> <kbd>\\</kbd> | Zoom in, zoom out, fit. |
+| <kbd>F</kbd> | Open or close the Footage sidebar. |
 | <kbd>⇧D</kbd> | Light or dark mode. |
 | <kbd>?</kbd> | Show every shortcut. |
 
@@ -184,6 +190,7 @@ If the folder you open is inside a video folder that has a `Project/` folder, Cu
 | `review.py` | The local server: finds versions, serves the player, stores notes, builds filmstrips and waveforms, exports cuts. |
 | `review.html` | The app: player, notes, drawing, dropdowns, themes. |
 | `timeline.js` | The timeline editor and on-frame editing. |
+| `footage.js` | The Footage sidebar, clips playing on top, and the player for clips cut in from other files. |
 | `examples/demo/` | A demo composition and video to try it on. |
 | `docs/` | The project website. `.github/workflows/pages.yml` publishes it to GitHub Pages and adds the launch and tutorial videos from the `videos` release, so they never sit in the repo. |
 | `library.js` | The Library and Captions tabs: browsing, drag and drop, the Library lane and the live preview on the video. |
