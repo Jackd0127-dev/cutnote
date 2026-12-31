@@ -2215,6 +2215,7 @@ document.addEventListener("keydown", e => {
   else if (K === "o") { S.outT = S.t; if (S.inT != null && toE(S.inT) >= toE(S.outT)) S.inT = null; showRange(); }
   else if (K === "x") { S.inT = S.outT = null; S.loop = false; $("#loop").classList.remove("on"); showRange(); }
   else if (k === "Escape" && RF.editing) RF.done();
+  else if (k === "Escape" && tlPutBack()) {}
   else if (k === "Escape") { FE.sel = null; TL.sel = null; INK.sel = null; inkBump(); tlSetTool("select"); setTool("select"); draw(); }
   // timeline view
   else if (k === "=" || k === "+") zoomBy(1 / 1.6);

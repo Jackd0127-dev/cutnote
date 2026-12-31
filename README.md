@@ -26,7 +26,7 @@ It runs on your machine and needs no account or upload. It is one Python file pl
   - Tools: Select <kbd>V</kbd>, Slip <kbd>Y</kbd> (show a different moment of a piece, same length and place), Roll <kbd>T</kbd> (move a cut between two pieces), Blade <kbd>B</kbd>.
   - Split at the playhead: <kbd>⌘B</kbd>. Trim start / trim end to the playhead: <kbd>Q</kbd> / <kbd>W</kbd>. Ripple delete: <kbd>⌫</kbd>.
   - **Speed:** select a footage piece or b-roll clip and pick a speed, from 0.25× slow motion to 4×. It plays at that speed and the timeline shows its new length.
-  - Drag pieces to reorder them, drag their edges to trim. Move and trim overlays, captions and sound.
+  - Drag pieces to reorder them (the others slide out of the way as you go, and Esc puts it back), drag their edges to trim. Move and trim overlays, captions and sound.
   - Every track header has an eye to hide the track and a speaker to mute it.
   - Right-click anything on the timeline for copy, cut, paste, duplicate, speed, reverse, crop, mirror and **extract audio**. Extracted audio goes on its own Audio track; select it for the **Sound** panel (volume, fades, mute, noise reduction, voice clarity, even loudness).
   - Click your own footage on the frame to move or resize it, like any overlay.

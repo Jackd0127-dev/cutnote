@@ -197,10 +197,11 @@ function progDur() { return segs().reduce((a, s) => a + segLen(s), 0); }
 function segStarts() { let E = 0; return segs().map(s => { const r = E; E += segLen(s); return r; }); }
 // source time -> program time (a removed moment maps to the next kept frame)
 function toE(t) {
-  let E = 0, best = null; const n = srcN(t);
+  let E = 0, best = null, k = 0; const n = srcN(t), V = TL.vis;   // V: where the pieces are drawn while they slide (see "picking clips up")
   for (const s of segs()) {
-    if (t >= s.in - 1e-6 && t < s.out - 1e-6) return E + (t - s.in) / spOf(s);
-    if (s.in >= t && srcN(s.in) === n && (!best || s.in < best.in)) best = { in: s.in, E };
+    const A = V ? V[k++] : E;
+    if (t >= s.in - 1e-6 && t < s.out - 1e-6) return A + (t - s.in) / spOf(s);
+    if (s.in >= t && srcN(s.in) === n && (!best || s.in < best.in)) best = { in: s.in, E: A };
     E += segLen(s);
   }
   return best ? best.E : E;
@@ -216,7 +217,7 @@ function nowE(t) {
   if (t == null) t = S.t;
   const ss = segs(), i = TL.playSeg, s = i != null ? ss[i] : null, tol = 1.5 / FPS;
   if (!s || t < s.in - tol || t > s.out + tol) return toE(t);
-  let E = 0; for (let k = 0; k < i; k++) E += segLen(ss[k]);
+  let E = 0; if (TL.vis) E = TL.vis[i]; else for (let k = 0; k < i; k++) E += segLen(ss[k]);
   return E + Math.max(0, Math.min(s.out - s.in, t - s.in)) / spOf(s);
 }
 function seekE(E, exact) { E = Math.max(0, Math.min(progDur(), E)); seek(toS(E), exact); TL.playSeg = segAtE(E); }
@@ -261,10 +262,10 @@ const fileUrl = f => "/f/" + String(f || "").split("/").map(encodeURIComponent).
 function spansOf(c, e) { e = e || eff(c); if (c.sfx) { const P = toE(c.sfx.start); return [[P, P + c.sfx.dur]]; } return pieces(e.start, e.end); }
 // where a clip shows in program time: one piece per kept span it overlaps
 function pieces(a, b) {
-  const out = []; let E = 0;
+  const out = [], V = TL.vis; let E = 0, i = 0;
   for (const s of segs()) {
-    const x = Math.max(a, s.in), y = Math.min(b, s.out), k = spOf(s);
-    if (y > x + 1e-4) out.push([E + (x - s.in) / k, E + (y - s.in) / k]);
+    const x = Math.max(a, s.in), y = Math.min(b, s.out), k = spOf(s), A = V ? V[i++] : E;
+    if (y > x + 1e-4) out.push([A + (x - s.in) / k, A + (y - s.in) / k]);
     E += segLen(s);
   }
   return out;
@@ -1515,18 +1516,92 @@ function tlGeom() {
 }
 /* While the video plays and nobody is touching anything, only the playhead, the ruler and the clock move. The rest is kept as a
    picture and put back underneath them, and painted afresh 8 times a second in case something else changed. */
+/* ---------- picking clips up ----------
+   Press and hold a clip and it lifts off its track; drag and it stays under the pointer. Footage pieces make room for it as it
+   passes: TL.slide holds where each piece is drawn (program time), and each glides to its place in the order you'd get by letting go.
+   Nothing is changed until you do. TL.vis is that list while the timeline is painted, so whatever sits on a piece slides with it.
+   Clips on the other tracks (TL.held) already move as you drag: they lift, and glide between rows and onto snaps. */
+const calm = () => !!(RMQ && RMQ.matches), HOLD_MS = 130;
+const glide = (z, now, ms) => calm() ? 1 : 1 - Math.exp(-Math.min(50, now - z.at) / ms);
+// the order the pieces would have: the held one takes the slot its start is nearest to. Returns { to, want, starts }
+function slidePlan(d) {
+  const L = segs().map(segLen), D = L.reduce((a, b) => a + b, 0), want = d.a0 + T(d.x) - d.E0;
+  let acc = 0, to = 0, best = Infinity, n = 0;
+  for (let j = 0; j <= L.length; j++) {
+    if (j === d.i) continue;
+    if (Math.abs(acc - want) < best) { best = Math.abs(acc - want); to = n; }
+    if (j < L.length) acc += L[j];
+    n++;
+  }
+  const starts = []; acc = 0; n = 0;
+  for (let j = 0; j < L.length; j++) { if (j === d.i) continue; if (n === to) { starts[d.i] = acc; acc += L[d.i]; } starts[j] = acc; acc += L[j]; n++; }
+  if (starts[d.i] == null) starts[d.i] = acc;
+  return { to, want, starts, max: D - L[d.i] };
+}
+function slideStep(now) {
+  const z = TL.slide; if (!z) return;
+  if (z.pos.length !== segs().length) { TL.slide = null; return; }
+  const d = TL.drag === z.d ? z.d : null, k = glide(z, now, 65), px = S.view.len / Math.max(1, tlW() - G);
+  let goal;
+  if (d && d.moved) {
+    const D = progDur(), w = tlW(), l = G + 34 - d.x, r = d.x - (w - 34);   // held near an end of the view: it scrolls along
+    if (S.view.len < D - 1e-6 && (l > 0 || r > 0)) {
+      S.view.start = Math.max(0, Math.min(D - S.view.len, S.view.start + (r > 0 ? 1 : -1) * Math.min(1.6, Math.max(l, r) / 34) * S.view.len * .6 * Math.min(50, now - z.at) / 1000)); S.follow = false;
+    }
+    const p = slidePlan(d), over = p.want < 0 ? p.want : p.want > p.max ? p.want - p.max : 0;
+    goal = p.starts;
+    z.pos[z.i] = over ? (over < 0 ? 0 : p.max) + Math.sign(over) * 16 * px * (1 - Math.exp(-Math.abs(over) / px / 60)) : p.want;   // past the ends it only gives a little
+  } else { goal = segStarts(); z.pos[z.i] += (goal[z.i] - z.pos[z.i]) * k; }
+  let far = 0;
+  for (let j = 0; j < goal.length; j++) { if (j !== z.i) z.pos[j] += (goal[j] - z.pos[j]) * k; far = Math.max(far, Math.abs(goal[j] - z.pos[j]) / px); }
+  z.slot = z.slot == null ? goal[z.i] : z.slot + (goal[z.i] - z.slot) * k;
+  z.up += ((d && (d.moved || now - z.t0 > HOLD_MS) ? 1 : 0) - z.up) * glide(z, now, 55);
+  z.at = now;
+  if (!d && far < .4 && z.up < .015) TL.slide = null;
+}
+// draw something lifted off the timeline: a little bigger, a little higher, with a shadow under it
+function raise(up, x, y, w, h, r, fn) {
+  const dpr = devicePixelRatio || 1;
+  ctx.save();
+  ctx.translate(x + w / 2, y + h / 2 - 4 * up); ctx.scale(1 + up * Math.min(.05, 6 / Math.max(1, w)), 1 + up * Math.min(.08, 3 / h)); ctx.translate(-x - w / 2, -y - h / 2);
+  if (up > .01) { ctx.save(); ctx.shadowColor = `rgba(0,0,0,${(.5 * up).toFixed(3)})`; ctx.shadowBlur = 18 * up * dpr; ctx.shadowOffsetY = 7 * up * dpr; ctx.fillStyle = TC["tl-bg"]; rr(x, y, w, h, r); ctx.fill(); ctx.restore(); }
+  fn(); ctx.restore();
+}
+function drawSlide(z, geom, ss) {
+  const gs = geom.filter(g => g.ln.type === "prog" || g.ln.type === "wave"); if (!gs.length) return;
+  const x = X(z.pos[z.i]) + 1, w = segLen(ss[z.i]) / S.view.len * (tlW() - G) - 2, y = gs[0].y, h = gs[gs.length - 1].y + gs[gs.length - 1].h - y;
+  if (w < 1) return;
+  raise(z.up, x, y, w, h, 5, () => { for (const g of gs) if (g.ln.type === "prog") drawPiece(g, ss, z.pos, z.i); else drawWavePiece(g, ss, z.pos, z.i); });
+}
+function drawHeld(now) {
+  const z = TL.held; if (!z) return;
+  const c = clipBy(z.key), g = z.g, sp = c && g && spansOf(c, eff(c));
+  if (!sp || !sp.length) { TL.held = null; return; }
+  const d = TL.drag === z.d ? z.d : null, a = sp[0][0], y = g.y + (TL.scrollY || 0), px = S.view.len / Math.max(1, tlW() - G);
+  if (z.E == null) { z.E = a; z.y = y; }
+  z.E += (a - z.E) * glide(z, now, d ? 22 : 45); z.y += (y - z.y) * glide(z, now, 50);
+  z.up += ((d && (d.moved || now - z.t0 > HOLD_MS) ? 1 : 0) - z.up) * glide(z, now, 55); z.at = now;
+  const at = { ln: { ...g.ln, clips: [c] }, y: z.y - (TL.scrollY || 0), h: g.h }, x0 = X(a), x1 = Math.max(x0 + 2, X(sp[sp.length - 1][1])), sw = clipSw(c), dim = sw.hide || sw.mute ? 0.38 : 1;
+  ctx.save(); ctx.translate((z.E - a) / px, 0);
+  raise(z.up, x0, at.y, x1 - x0, at.h, 3, () => { drawClip(c, at, dim); ctx.globalAlpha = 1; if (at.h >= 12) laneLabels(at, true); });
+  ctx.restore(); ctx.globalAlpha = 1;
+  if (!d && z.up < .015 && Math.abs(z.E - a) / px < .4 && Math.abs(z.y - y) < .4) TL.held = null;
+}
 const STILL = document.createElement("canvas"), sctx = STILL.getContext("2d"); let stillSig = "", stillAt = 0;
 function paintTl() {
   const dpr = devicePixelRatio || 1, w = CW = cv.clientWidth, h = cv.clientHeight, now = performance.now();
   if (!w || !h) { TL.dirty = false; return; }
-  const quiet = S.playing && !TL.dirty && !TL.drag && now - CLOCK.used > 300 && !(TL.cutFlash || []).length;
+  slideStep(now);
+  const quiet = S.playing && !TL.dirty && !TL.drag && !TL.slide && !TL.held && now - CLOCK.used > 300 && !(TL.cutFlash || []).length;
   const sig = quiet ? [w, h, dpr, S.view.start, S.view.len, TL.scrollY, TL.tool].join("|") : "";
   TL.dirty = false;
   if (quiet && sig === stillSig && now - stillAt < 120) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(STILL, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); paintHead(w, h); if (window.LibDrawer) LibDrawer.paintFrame(); return; }
-  paintStill(dpr, w, h);
+  TL.vis = TL.slide ? TL.slide.pos : null;
+  try { paintStill(dpr, w, h); } finally { if (!TL.slide) TL.vis = null; }
   stillSig = sig;
   if (quiet) { stillAt = now; if (STILL.width !== cv.width || STILL.height !== cv.height) { STILL.width = cv.width; STILL.height = cv.height; } sctx.drawImage(cv, 0, 0); }
-  paintHead(w, h);
+  try { paintHead(w, h); } finally { TL.vis = null; }
+  if (TL.slide || TL.held) { TL.dirty = true; CLOCK.wake(); }   // still moving: paint the next frame too
 }
 // ruler steps: a labelled line every stp seconds
 const rulerStep = w => [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120].find(s => s / S.view.len * (w - G) >= 70) || 300;
@@ -1558,7 +1633,7 @@ function paintStill(dpr, w, h) {
     ctx.fillStyle = "rgba(198,244,50,.07)"; ctx.fillRect(a, RULER, b - a, h);
     ctx.fillStyle = css("--accent"); if (S.inT != null) ctx.fillRect(a, RULER, 2, h); if (S.outT != null) ctx.fillRect(b - 2, RULER, 2, h);
   }
-  const starts = segStarts(), ss = segs();
+  const starts = TL.vis || segStarts(), ss = segs(), z = TL.slide, apart = z && z.d.keep;   // apart: the other tracks keep their places
   lanesClip(G);
   for (const g of geom) {
     if (g.y + g.h < LT || g.y > h) continue;
@@ -1566,7 +1641,12 @@ function paintStill(dpr, w, h) {
     ctx.globalAlpha = PACKED.includes(ln.type) ? 1 : dimOf(sw);
     if (ln.type === "prog") drawProgram(g, ss, starts, v0, v1);
     else if (ln.type === "wave") drawWave(g, ss, starts);
-    else if (ln.clips) { for (const c of ln.clips) drawClip(c, g, dimOf(clipSw(c))); if (g.h >= 12) laneLabels(g); }
+    else if (ln.clips) {
+      if (apart) TL.vis = null;
+      for (const c of ln.clips) if (TL.held && TL.held.key === c.key) TL.held.g = g; else drawClip(c, g, dimOf(clipSw(c)));
+      if (g.h >= 12) laneLabels(g);
+      if (apart) TL.vis = z.pos;
+    }
     ctx.globalAlpha = 1;
     if ((ln.type === "sfx" || ln.type === "music" || ln.type === "top") && !ln.clips.length && g.ln.row === 0) {   // an empty Sound FX (or Music) track: a drop zone with its hint inside it
       const zx = Math.max(G, X(0)) + 2, zw = Math.min(w, X(PD)) - 2 - zx;
@@ -1587,11 +1667,9 @@ function paintStill(dpr, w, h) {
     col: n.status === "done" ? TC.done : TC[n.kind] || TC.fix
   })), RULER);
   if (window.Chg && chgH()) Chg.paint();
-  // drag ghosts: insertion marker for reorder, snap line
+  // the clip in your hand, over everything else, then the snap line
+  if (z || TL.held) { ctx.save(); ctx.beginPath(); ctx.rect(G, LT - 6, w - G, h); ctx.clip(); if (z) drawSlide(z, geom, ss); drawHeld(performance.now()); ctx.restore(); }
   const d = TL.drag;
-  if (d && d.kind === "segmove" && d.moved) {
-    const ins = d.insertE; ctx.fillStyle = css("--accent"); ctx.fillRect(X(ins) - 1.5, RULER, 3, h);
-  }
   if (d && d.snapE != null) { ctx.strokeStyle = TC.snap; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(X(d.snapE) + .5, RULER); ctx.lineTo(X(d.snapE) + .5, h); ctx.stroke(); ctx.setLineDash([]); }
   // roll: the cut you'd grab
   if (TL.tool === "roll" && TL.hoverCut != null) { const x = X(segStarts()[TL.hoverCut]); ctx.fillStyle = TC.accent; ctx.fillRect(x - 1.5, RULER, 3, h); }
@@ -1734,12 +1812,24 @@ function fileMedia(n) {
 // the last frame a filmstrip really has (its final tile is spare, and black)
 const stripEnd = (st, m) => Math.max(0, Math.min(st.n - 1, Math.round((m.duration || 0) * st.fps) - 1));
 function drawProgram(g, ss, starts, v0, v1) {
+  const z = TL.slide;
+  if (z && z.up > .01) {   // the place it will land in
+    const x = X(z.slot) + 1.5, w = segLen(ss[z.i]) / S.view.len * (tlW() - G) - 3;
+    if (w > 2) { ctx.save(); ctx.globalAlpha *= z.up; ctx.strokeStyle = TC.accent; ctx.setLineDash([4, 3]); rr(x, g.y + .5, w, g.h - 1, 5); ctx.stroke(); ctx.restore(); }
+  }
+  for (let i = 0; i < ss.length; i++) if (!(z && z.i === i) && starts[i] + segLen(ss[i]) >= v0 && starts[i] <= v1) drawPiece(g, ss, starts, i);
+  // cut marks between spans
+  ctx.save(); if (z) ctx.globalAlpha *= 1 - z.up;
+  ctx.fillStyle = TC.cut;
+  for (let i = 1; i < ss.length; i++) { const x = X(starts[i]); if (x > G) { ctx.beginPath(); ctx.moveTo(x - 4, g.y - 3); ctx.lineTo(x + 4, g.y - 3); ctx.lineTo(x, g.y + 2); ctx.fill(); } }
+  ctx.restore();
+}
+function drawPiece(g, ss, starts, i) {
   const main = mainClip();
-  for (let i = 0; i < ss.length; i++) {
+  {
     const s = ss[i], a = starts[i], b = a + segLen(s);
-    if (b < v0 || a > v1) continue;
     const n = srcN(s.in), fm = n ? fileMedia(n) : null, m = n ? fm && fm.media : TL.media, img = n ? fm && fm.img : TL.img, st = m && m.strip, base = n ? srcLo(n) : main ? main.start : 0;
-    const x0 = X(a) + (i ? 1 : 0), x1 = X(b) - 1, wv = x1 - x0; if (wv < 1) continue;
+    const x0 = X(a) + (i ? 1 : 0), x1 = X(b) - 1, wv = x1 - x0; if (wv < 1) return;
     ctx.save(); rr(x0, g.y, wv, g.h, 5); ctx.clip();
     ctx.fillStyle = TC["tl-prog"]; ctx.fillRect(x0, g.y, wv, g.h);
     if (img && st && TL.strip) {   // filmstrip: one thumbnail per tile, taken from the source time under it
@@ -1778,11 +1868,22 @@ function drawProgram(g, ss, starts, v0, v1) {
     }
     ctx.restore();
   }
-  // cut marks between spans
-  ctx.fillStyle = TC.cut;
-  for (let i = 1; i < ss.length; i++) { const x = X(starts[i]); if (x > G) { ctx.beginPath(); ctx.moveTo(x - 4, g.y - 3); ctx.lineTo(x + 4, g.y - 3); ctx.lineTo(x, g.y + 2); ctx.fill(); } }
+}
+// while pieces slide, each brings its own stretch of the waveform
+function drawWavePiece(g, ss, starts, i) {
+  const s = ss[i], n = srcN(s.in), fm = n ? fileMedia(n) : null, wv = n ? fm && fm.media && fm.media.wave : TL.media && TL.media.wave, main = mainClip();
+  const x0 = X(starts[i]), x1 = X(starts[i] + segLen(s)), mid = g.y + g.h / 2, W = tlW();
+  if (x1 < G || x0 > W) return;
+  ctx.fillStyle = TC["tl-band"]; if (TL.slide && TL.slide.i === i) { rr(x0 + 1, g.y, x1 - x0 - 2, g.h, 3); ctx.fill(); }
+  if (!wv) return;
+  ctx.fillStyle = TC.audio;
+  for (let x = x0 + 2 + Math.max(0, Math.ceil((G - x0) / 2) * 2); x < Math.min(W, x1 - 2); x += 2) {
+    const t = s.in + (x - x0) / (x1 - x0) * (s.out - s.in) - (n ? srcLo(n) : main ? main.start : 0), a = Math.max(1, (wv.peaks[Math.floor(t * wv.rate)] || 0) / 100 * (g.h / 2 - 1));
+    ctx.fillRect(x, mid - a, 1.5, a * 2);
+  }
 }
 function drawWave(g, ss, starts) {
+  if (TL.slide) { for (let i = 0; i < ss.length; i++) if (i !== TL.slide.i) drawWavePiece(g, ss, starts, i); return; }
   const main = mainClip(), own = TL.media && TL.media.wave, D = progDur();
   const mid = g.y + g.h / 2, w = tlW();
   ctx.fillStyle = TC.audio;
@@ -1814,10 +1915,10 @@ function fitText(t, w) {
 }
 // clip names on one track: always inside their own block (never floating beside it), shortened with … when the block is
 // short, and left out when there's no room at all (hovering shows the full name). Names never overlap each other.
-function laneLabels(g) {
+function laneLabels(g, held) {
   const W = tlW(), items = [];
   for (const c of g.ln.clips || []) {
-    const e = eff(c); if (e.del) continue;
+    const e = eff(c); if (e.del || (!held && TL.held && TL.held.key === c.key)) continue;
     for (const [a, b] of spansOf(c, e)) { const x0 = X(a), x1 = Math.max(X(a) + 2, X(b)); if (x1 >= G && x0 <= W) items.push({ c, x0, x1 }); }
   }
   items.sort((u, v) => u.x0 - v.x0 || (u.c.key < v.c.key ? -1 : 1));
@@ -2042,7 +2143,10 @@ cv.addEventListener("pointerdown", e => {
     TL.sel = { kind: "seg", i: h.i };
     const s = segs()[h.i];
     TL.drag = { kind: h.edge === "body" ? "segmove" : "segtrim", edge: h.edge, i: h.i, x0: x, E0: T(x), orig: clone(s), moved: false, wasPlaying: S.playing, keep: holdPlaces() };
-    if (h.edge === "body") cv.style.cursor = "grabbing";   // held: the hand closes round it
+    if (h.edge === "body") {   // held: the hand closes round it, and it lifts
+      cv.style.cursor = "grabbing"; const now = performance.now(), st = segStarts(); TL.drag.a0 = st[h.i]; TL.drag.x = x;
+      TL.slide = { d: TL.drag, i: h.i, pos: st, up: 0, t0: now, at: now };
+    }
     pause(); draw(); return;
   }
   if (h.zone === "clip") {
@@ -2051,7 +2155,7 @@ cv.addEventListener("pointerdown", e => {
     TL.drag = editable(h.c) ? { kind: h.edge === "body" ? "clipmove" : "cliptrim", edge: h.edge, key: h.c.key, type: h.c.type, x0: x, y0: y, E0: T(x), orig: { start: ee.start, end: ee.end }, lane0: h.g.ln.row, lane: ee.lane, laneStored: ee.lane, moved: false, wasPlaying: S.playing,
                               sfx0: h.c.sfx ? { P: toE(h.c.sfx.start), dur: h.c.sfx.dur, off: (h.c.sfx.off || 0) / ee.sp, len: (h.c.sfx.len || h.c.sfx.dur) / ee.sp, sp: ee.sp } : null }
                             : { kind: "click", x0: x, E0: T(x) };
-    if (TL.drag.kind === "clipmove") cv.style.cursor = "grabbing";
+    if (TL.drag.kind === "clipmove") { cv.style.cursor = "grabbing"; const now = performance.now(); TL.held = { d: TL.drag, key: h.c.key, g: h.g, up: 0, t0: now, at: now }; }
     pause(); draw(); return;
   }
   TL.sel = null;
@@ -2137,7 +2241,7 @@ cv.addEventListener("pointermove", e => {
   if (d.kind === "scrub") { cv.style.cursor = "col-resize"; seekE(T(x)); return; }
   if (Math.abs(x - d.x0) > 3 || (d.y0 != null && Math.abs(y - d.y0) > 6)) d.moved = true;
   if (!d.moved) return;
-  if (d.kind === "segmove" || d.kind === "clipmove") cv.style.cursor = "grabbing";
+  if (d.kind === "segmove" || d.kind === "clipmove") { cv.style.cursor = "grabbing"; $("#hover").style.display = "none"; }
   if (!d.began && d.kind !== "click" && d.kind !== "segmove") {
     tlBegin(); d.began = true;
     if (d.kind === "segtrim") { S.ed = S.ed || { clips: {} }; if (!S.ed.segments) S.ed.segments = clone(segs()); }
@@ -2161,10 +2265,7 @@ cv.addEventListener("pointermove", e => {
     }
     seekSeg(d.i, d.edge === "L" ? s.in : Math.max(s.in, s.out - 1 / FPS));
   } else if (d.kind === "segmove") {
-    const st = segStarts(), ss = segs(); let best = 0, bd = Infinity;
-    const bounds = st.concat([progDur()]);
-    bounds.forEach((b, k) => { const dd = Math.abs(X(b) - x); if (dd < bd) { bd = dd; best = k; } });
-    d.insertK = best; d.insertE = bounds[best];
+    d.x = x;   // slideStep moves the pieces on the next frame
   } else if ((d.kind === "clipmove" || d.kind === "cliptrim") && d.sfx0) {   // sound effects: worked in program time
     const c = clipBy(d.key); if (!c) return;
     const it = c.sfx, o = d.sfx0; d.snapE = null;
@@ -2234,10 +2335,13 @@ function endDrag(e) {
   if (TL.needSync) setTimeout(tlSync, 0);
   if (d.kind === "scrub") return;   // dragging the playhead leaves the video paused where you let go
   if (!d.moved || d.kind === "click") { if (d.E0 != null) seekE(d.E0); draw(); return; }   // a click: select + move the playhead there
-  if (d.kind === "segmove" && d.insertK != null) {
-    const n = clone(segs()); let k = d.insertK;
-    if (k === d.i || k === d.i + 1) { draw(); return; }
-    tlBegin(); const [g] = n.splice(d.i, 1); if (k > d.i) k--; n.splice(k, 0, g);
+  if (d.kind === "segmove") {
+    if (e && e.type === "pointerup" && e.offsetX != null) d.x = e.offsetX;
+    const n = clone(segs()), k = e && e.type === "pointercancel" ? d.i : slidePlan(d).to, move = a => a.splice(k, 0, ...a.splice(d.i, 1));
+    if (k === d.i) { draw(); return; }   // (it glides back)
+    tlBegin(); move(n);
+    if (TL.slide) { move(TL.slide.pos); TL.slide.i = k; }   // carry on from where everything is on screen
+    if (TL.playSeg != null) { const o = n.map((_, j) => j); move(o); TL.playSeg = o.indexOf(TL.playSeg); }
     S.ed = Object.assign(S.ed || { clips: {} }, { segments: n }); restorePlaces(d.keep);
     TL.sel = { kind: "seg", i: k }; tlCommit(); toast("Moved"); return;
   }
@@ -2245,6 +2349,8 @@ function endDrag(e) {
   if (d.keep && (d.kind === "segtrim" || d.kind === "roll" || d.kind === "slip")) restorePlaces(d.keep);
   d.snapE = null; tlCommit();
 }
+// Esc while a footage piece is in your hand: it goes back where it was
+function tlPutBack() { if (!TL.drag || TL.drag.kind !== "segmove") return false; TL.drag = null; cv.style.cursor = "default"; if (TL.needSync) setTimeout(tlSync, 0); draw(); return true; }
 cv.addEventListener("pointerup", endDrag);
 addEventListener("pointerup", () => { if (TL.blade.to) bladeShut(0); });   // let go: the blades spring open
 cv.addEventListener("pointercancel", endDrag);
