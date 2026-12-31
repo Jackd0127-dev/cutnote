@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = next((d for d in (os.environ.get("CUTNOTE_LIBRARY"), os.path.join(HERE, "library"),
                         os.path.normpath(os.path.join(HERE, "..", "..", "library"))) if d and os.path.isdir(d)),
            os.path.join(HERE, "library"))
-VERSION = "2.12.1"
+VERSION = "2.12.2"
 # updates: the published version.json on the main branch says what the newest version is and what changed
 REPO = "Jackd0127-dev/cutnote"
 UPDATE_URL = os.environ.get("CUTNOTE_UPDATE_URL", f"https://raw.githubusercontent.com/{REPO}/main/version.json")
@@ -1663,6 +1663,18 @@ class H(BaseHTTPRequestHandler):
         self.do_GET()
 
     last = seen = time.time()   # any request; a page asking for the version (so it is open)
+    pages = {}   # every open page: its id -> (when it last asked, is it showing the Hub)
+
+    @staticmethod
+    def editing(but=None):
+        """Is a page showing this project's editor? A page that went back to the Hub has closed it. but: the page asking, left out."""
+        gone = time.time() - PAGE_GONE
+        for k, (at, hub) in list(H.pages.items()):
+            if at < gone:
+                H.pages.pop(k, None)
+            elif not hub and (but is None or k not in (but, "start")):
+                return True
+        return False
 
     def do_GET(self):
         ask = self.headers.get("X-Cutnote-Ask") == "1"   # another Cutnote asking what is open here
@@ -1684,7 +1696,12 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/version":
             if not ask:   # a page that closes says so; any other page still open here asks again within a minute or so
                 H.seen = min(H.seen, time.time() - PAGE_GONE + 70) if q.get("bye") else time.time()
-            return self.jsend({"version": VERSION, "boot": f"{BOOT}/{H.gen}", "project": pid_of(st.video), "idle": round(time.time() - H.seen, 1)})
+                page = q.get("page", [""])[0][:40]
+                if q.get("bye"):
+                    H.pages.pop(page, None)
+                elif page:
+                    H.pages[page] = (time.time(), bool(q.get("hub")))
+            return self.jsend({"version": VERSION, "boot": f"{BOOT}/{H.gen}", "project": pid_of(st.video), "idle": round(time.time() - H.seen, 1), "open": H.editing() or exporting()})
         if path == "/hub.js":
             with open(os.path.join(HERE, "hub.js"), "rb") as f:
                 return self.send(200, f.read(), "text/javascript; charset=utf-8")
@@ -1695,7 +1712,8 @@ class H(BaseHTTPRequestHandler):
             if not got:
                 got = hub_list(st.video)
                 hub_warm()
-            return self.jsend(got)
+            on = H.editing(q.get("page", [None])[0])
+            return self.jsend(dict(got, projects=[dict(x, current=x["loaded"] and on) for x in got["projects"]]))
         if path == "/api/hub/thumb":
             pid = q.get("id", [""])[0]
             at = (HUB_CACHE.get("paths") or {}).get(pid) or (hub_find(pid) or {}).get("path")
@@ -1842,6 +1860,8 @@ class H(BaseHTTPRequestHandler):
         pj = self.headers.get("X-Cutnote-Project")
         if pj and path in ("/api/notes", "/api/export", "/api/frame") and pj != pid_of(st.video):
             return self.send(409, json.dumps({"error": "This tab was showing another project: reloading"}), "application/json", extra={"X-Cutnote-Stale": "1"})
+        if path in ("/api/notes", "/api/export", "/api/frame") and not os.path.isdir(st.video):   # trashed, moved or unplugged: never make it again
+            return self.send(409, json.dumps({"error": "This project's folder is missing"}), "application/json")
         if path == "/api/frame":
             code, obj = st.save_frame(body)
             return self.send(code, json.dumps(obj), "application/json")
@@ -2424,6 +2444,22 @@ def hub_thumb(path):
     return out if os.path.isfile(out) else None
 
 
+IN_A_TAB = "It's open in another tab: go back to the Hub there, or close that tab, and try again"
+
+
+def open_another():
+    """The loaded project's folder is gone: load the one opened before it, so nothing points at a missing folder."""
+    ps = [p for p in hub_load()["projects"] if os.path.isdir(p.get("path", ""))]
+    for p in sorted(ps, key=lambda p: p.get("opened") or "", reverse=True)[:8]:
+        try:
+            H.st = State(*find_video(p["path"]))
+        except (Exception, SystemExit):
+            continue
+        H.gen += 1
+        return True
+    return False
+
+
 def trash_refusal(path):
     """Why a folder must not go to the Trash from the Hub, or None. Only a single project folder may: never one that
     holds the open project, home, a watched folder, another project, or a Keys/private folder, and never a big tree."""
@@ -2431,9 +2467,9 @@ def trash_refusal(path):
     home = os.path.realpath(os.path.expanduser("~"))
     under = lambda a, b: a == b or a.startswith(b.rstrip(os.sep) + os.sep)   # a is inside b (or is b)
     d = hub_load()
-    if any(s["project"] == pid_of(path) and s["idle"] < PAGE_GONE for s in other_servers()):
-        return "It's open in another tab: close that tab, wait a minute and try again"
-    keep = [os.path.realpath(H.st.video), home] + [os.path.realpath(r) for r in d["roots"]]
+    if any(s["project"] == pid_of(path) and s["open"] for s in other_servers()):
+        return IN_A_TAB
+    keep = [k for k in [os.path.realpath(H.st.video)] if k != rp] + [home]   # the loaded project itself may go: no page is editing it + [os.path.realpath(r) for r in d["roots"]]
     keep += [os.path.realpath(p.get("path", "")) for p in d["projects"] if os.path.realpath(p.get("path", "")) != rp]
     if os.path.ismount(rp) or rp.count(os.sep) < 3 or private_path(rp):
         return "Cutnote won't trash that folder"
@@ -2540,8 +2576,8 @@ def hub_last(current):
         if not isinstance(out, dict) or out.get("madeBy") != VERSION or not isinstance(out.get("projects"), list):
             return None
     rp = os.path.realpath(current)
-    ps = [dict(x, current=os.path.realpath(x["path"]) == rp) for x in out["projects"]]
-    return dict(out, projects=ps, stale=True) if any(x["current"] for x in ps) else None
+    ps = [dict(x, loaded=os.path.realpath(x["path"]) == rp) for x in out["projects"]]
+    return dict(out, projects=ps, stale=True) if any(x["loaded"] for x in ps) else None
 
 
 def hub_warm():
@@ -2591,7 +2627,7 @@ def _hub_list(current):
         seen.add(rp)
         x = {"id": pid_of(e["path"]), "path": e["path"], "name": e.get("name") or os.path.basename(e["path"]),
              "folder": os.path.basename(e["path"]), "added": e.get("added"), "opened": e.get("opened"), "found": bool(e.get("found")),
-             "current": rp == cur, "content": e.get("content")}
+             "loaded": rp == cur, "content": e.get("content")}   # "current" (a page is editing it) is added for each page that asks
         k = stack_at(e["path"])
         x["stack"] = k["id"] if k else None
         x["stage"] = project_stage(e["path"])
@@ -2705,7 +2741,8 @@ def other_servers():
         try:
             c.request("GET", "/api/version", headers={"X-Cutnote-Ask": "1"})
             d = json.loads(c.getresponse().read(10_000))
-            out.append({"port": port, "project": d["project"], "version": d["version"], "idle": float(d["idle"])})
+            out.append({"port": port, "project": d["project"], "version": d["version"], "idle": float(d["idle"]),
+                        "open": bool(d.get("open", float(d["idle"]) < PAGE_GONE))})   # older versions don't say
         except ConnectionRefusedError:   # it has ended
             try:
                 os.remove(os.path.join(OPEN_DIR, str(port)))
@@ -2884,9 +2921,12 @@ def hub_action(body):
         hub_add(x["path"], name=name)
         return 200, {"ok": True}
     if act in ("remove", "trash"):
+        swap = act == "trash" and os.path.realpath(x["path"]) == os.path.realpath(H.st.video)
         if act == "trash":
-            if x["current"]:
-                return 409, {"error": "That's the project open now: open another one first"}
+            if swap and H.editing(str(body.get("page") or "")):
+                return 409, {"error": IN_A_TAB}
+            if swap and exporting():
+                return 409, {"error": "It's still exporting: wait for that to finish and try again"}
             why = trash_refusal(x["path"])
             if why:
                 return 409, {"error": why}
@@ -2902,6 +2942,8 @@ def hub_action(body):
             if act == "remove":   # so a watched folder doesn't bring it straight back
                 d["hidden"] = sorted(set(d["hidden"]) | {x["path"]})
             hub_save(d)
+        if swap and open_another():
+            return 200, {"ok": True, "boot": f"{BOOT}/{H.gen}"}
         return 200, {"ok": True}
     if act == "reveal":
         if x["exists"]:
@@ -3134,6 +3176,8 @@ def update_files():
 
 def restart():
     """Run the (updated) review.py again in this process, same project and port, without opening another tab."""
+    if not os.path.isdir(H.st.video) and not open_another():
+        return   # nothing to come back to: stay as we are
     folder = H.st.video if H.gen else H.args.folder   # the Hub may have opened another project since it started
     args = [sys.argv[0], folder, "--port", str(H.port), "--host", H.args.host, "--no-open"] + (["--tab"] if H.args.tab else [])
     sys.stdout.flush()
@@ -3211,6 +3255,7 @@ def main():
     st = State(*find_video(a.folder))
     H.st, H.args = st, a
     H.gen = 0
+    H.pages["start"] = (time.time() - PAGE_GONE + 15, False)   # its own page is still on the way
     try:
         hub_add(st.video, opened=True)
     except OSError:

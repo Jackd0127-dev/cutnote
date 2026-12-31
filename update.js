@@ -295,17 +295,21 @@
   // Watch for a new server and reload in place: same version, same moment, paused or playing as before.
   let boot = null, proj = null;
   const resumeKey = "cutnote:resume";
-  setInterval(async () => {
+  const inHub = () => location.hash === "#hub";
+  // asking also says what this page shows: in the Hub, the project counts as closed
+  const ask = async () => {
     let v;
-    try { v = await fetch("/api/version", { cache: "no-store" }).then(r => r.json()); } catch { return; }   // down: try again
+    try { v = await fetch(`/api/version?page=${PAGE}${inHub() ? "&hub=1" : ""}`, { cache: "no-store" }).then(r => r.json()); } catch { return; }   // down: try again
     if (!boot) { boot = v.boot; proj = v.project; return; }
-    if (v.boot !== boot) {
+    const hub = window.CutnoteHub || {};
+    if (v.boot !== boot && !hub.trashing && !(hub.left === v.boot && inHub())) {   // left: the video that was open was deleted here, so stay in the Hub
       // another tab switched project in the Hub: open the new one from the start; otherwise come back to the same moment
       if (v.project === proj) { try { sessionStorage.setItem(resumeKey, JSON.stringify({ comp: S.comp && S.comp.id, t: S.t, playing: !!S.playing })); } catch {} }
-      location.replace(location.pathname + (document.body.classList.contains("hub-on") ? "#hub" : ""));
+      if (inHub()) location.reload(); else location.replace(location.pathname);
     }
-  }, 3000);
-  addEventListener("pagehide", () => { try { fetch("/api/version?bye=1", { keepalive: true }).catch(() => {}); } catch {} });   // so the Hub in another tab knows this one closed
+  };
+  setInterval(ask, 3000); ask(); window.CutnoteAsk = ask;
+  addEventListener("pagehide", () => { try { fetch("/api/version?bye=1&page=" + PAGE, { keepalive: true }).catch(() => {}); } catch {} });   // so the Hub in another tab knows this one closed
   try {
     const r = JSON.parse(sessionStorage.getItem(resumeKey) || "null");
     if (r) {
