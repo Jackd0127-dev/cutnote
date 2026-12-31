@@ -1,9 +1,11 @@
 {
-  "version": "2.12.3",
+  "version": "2.12.4",
   "date": "31 Dec 2026",
   "notes": [
     "Much faster. The timeline, the Hub and the Library tab do far less work, so scrubbing, trimming, scrolling and searching are smoother, and a paused video hardly uses your computer at all.",
     "Reordering on the timeline is smooth: hold a clip and it lifts, drag it and the others slide out of the way as you go. Esc puts it back.",
+    "Videos in a project's Drafts folder now open in the editor. A project with only drafts used to say there was nothing to play.",
+    "When a project won't open, the message is shorter and its prompt gives Claude the facts it needs. Copy turns into Copied.",
     "The Hub is calmer: cards stay still when you hover them, and the play, Content OS and ⋯ buttons light up before you click.",
     "On a Mac, click the stage on a card (Editing, Finished, Posted…) to move the video to another stage. Its Finder tag changes with it, and No stage takes it off.",
     "A new Newest sort in the Hub keeps every card in its place when you open or edit videos. Last edited and Name no longer jump the open video to the front either.",

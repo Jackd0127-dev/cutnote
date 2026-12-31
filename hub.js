@@ -1250,50 +1250,121 @@
 
   /* ---------- when a project can't load: what happened, steps to fix it, and a prompt to paste into Claude ---------- */
   const pcss = `
-  .hb-prob { width: min(520px, calc(100vw - 32px)); }
-  .hb-prob .hb-hd i { background: #ffb340; color: #2a1500; box-shadow: 0 6px 18px rgba(255,170,40,.35); }
-  .hb-prob ol { margin: 4px 0 12px; padding: 0; list-style: none; display: grid; gap: 8px; counter-reset: s; }
-  .hb-prob li { display: flex; gap: 10px; font-size: 13px; line-height: 1.45; color: var(--ink); counter-increment: s; }
-  .hb-prob li::before { content: counter(s); flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 6px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text, var(--ink)); font-size: 11px; font-weight: 800; }
-  .hb-prob li code { font-size: 11.5px; padding: 1px 5px; border-radius: 5px; background: var(--panel-2); border: 1px solid var(--line); }
-  .hb-prob .path { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 7px 7px 7px 11px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); font: 500 11.5px ui-monospace, SF Mono, Menlo, monospace; color: var(--dim); }
-  .hb-prob .path span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .hb-prob .ask { border-radius: 12px; border: 1px solid rgba(198,244,50,.6); background: linear-gradient(180deg, var(--accent-soft), transparent 120%); padding: 10px 10px 10px 12px; }
-  .hb-prob .ask .t { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; margin-bottom: 6px; }
-  .hb-prob .ask .t .hb-btn { margin-left: auto; height: 28px; }
-  .hb-prob .ask p { margin: 0; font: 500 11.5px/1.5 ui-monospace, SF Mono, Menlo, monospace; color: var(--dim); white-space: pre-wrap; }
-  .hb-btn.cpy .c2 { color: #1fb35a; }`;
+  .hb-dlg.hb-prob { width: min(492px, calc(100vw - 24px)); padding: 16px; border-radius: 18px; }
+  .hb-prob .hb-hd { gap: 11px; margin-bottom: 12px; }
+  .hb-prob .hb-hd i { width: 34px; height: 34px; border-radius: 10px; background: #ffb340; color: #2a1500; box-shadow: 0 4px 12px rgba(255,170,40,.3); }
+  .hb-prob .hb-hd i svg { width: 17px; height: 17px; }
+  .hb-prob .hb-hd h3 { font-size: 15.5px; line-height: 1.25; }
+  .hb-prob .hb-hd p code { font-size: 11.5px; padding: 0 4px; border-radius: 4px; background: var(--panel-2); }
+  .hb-prob .hb-x { top: 10px; right: 10px; width: 28px; height: 28px; font-size: 13px; }
+  .hb-prob .ask { border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2); overflow: hidden; }
+  .hb-prob .ask .t { display: flex; align-items: center; gap: 7px; padding: 7px 7px 7px 11px; font-size: 12.5px; font-weight: 700; }
+  .hb-prob .ask pre { margin: 0; padding: 2px 12px 16px; max-height: 124px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; font: 500 11px/1.5 ui-monospace, SF Mono, Menlo, monospace; color: var(--dim); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+    -webkit-mask: linear-gradient(#000 calc(100% - 26px), transparent); mask: linear-gradient(#000 calc(100% - 26px), transparent); }
+  .hb-prob .ask pre:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+  .hb-prob .hb-acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+  .hb-prob .hb-acts .hb-btn { justify-content: center; min-width: 0; height: 36px; padding: 0 6px; gap: 6px; font-size: 12px; border-radius: 10px; transition: background .15s, border-color .15s, transform .15s; }
+  .hb-prob .hb-acts .hb-btn:active { transform: scale(.97); }
+  .hb-prob .hb-acts .hb-btn svg { flex: none; }
+  /* copy: the label rolls up and "Copied" rolls in, drawing its tick, then it rolls back */
+  .hb-cp { position: relative; display: grid; align-items: center; margin-left: auto; height: 28px; padding: 0 11px; border: 0; border-radius: 8px; overflow: hidden; cursor: pointer; background: var(--ink); color: var(--panel); font: 600 12px -apple-system, system-ui, sans-serif; white-space: nowrap; transition: background .2s ease, color .2s ease, transform .15s ease; }
+  .hb-cp:hover { background: color-mix(in srgb, var(--ink) 86%, var(--panel)); } .hb-cp:active { transform: scale(.96); }
+  .hb-cp:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .hb-cp > span { grid-area: 1 / 1; display: flex; align-items: center; justify-content: center; gap: 6px; transition: transform .42s cubic-bezier(.22,1,.36,1), opacity .26s ease, filter .3s ease; }
+  .hb-cp svg { width: 13px; height: 13px; flex: none; }
+  .hb-cp .b { transform: translateY(24px); opacity: 0; filter: blur(3px); }
+  .hb-cp .b path { stroke-dasharray: 22; stroke-dashoffset: 22; transition: stroke-dashoffset .12s ease; }
+  .hb-cp.done, .hb-cp.done:hover { background: var(--accent); color: var(--accent-ink); }
+  .hb-cp.done .a { transform: translateY(-24px); opacity: 0; filter: blur(3px); }
+  .hb-cp.done .b { transform: none; opacity: 1; filter: none; }
+  .hb-cp.done .b path { stroke-dashoffset: 0; transition: stroke-dashoffset .34s cubic-bezier(.4,0,.2,1) .14s; }
+  @media (max-width: 420px) { .hb-prob .hb-acts .hb-btn svg { display: none; } }
+  @media (prefers-reduced-motion: reduce) { .hb-cp > span, .hb-cp .b path { transition: opacity .12s; } .hb-cp .a, .hb-cp .b { transform: none !important; filter: none !important; } }
+  `;
   const pst = document.createElement("style"); pst.textContent = pcss; document.head.appendChild(pst);
+  // Each prompt gives Claude what Cutnote already knows, the steps, the limits and how to check it worked, so it doesn't have to go looking
+  const here = () => (typeof S !== "undefined" && S.info) || {};
+  const NOTHING_LOST = "Don't delete, rename, move or overwrite anything.", SHORT = "Then tell me in two lines: the cause, and what you changed.";
+  const lists = () => `curl -s ${location.origin}/api/info`;
   const PROBLEMS = {
-    empty: (x) => ({ t: "Nothing to play in this project", what: "Cutnote opened the folder but couldn't find a video or an edit inside it.",
-      steps: ["Check the drive or folder is still there (an external drive may be unplugged or asleep).", "Make sure the video files or the edit's HTML are inside this folder, not somewhere else.", "Paste the prompt below into Claude: it'll look for the files and set the project up again.", "Or open another project from Cutnote Hub."],
-      prompt: `Cutnote opened my project folder at "${x.path}" but found nothing to play (no video files and no HyperFrames composition). Please look inside it and its subfolders (Footage/, Project/<name> Edit/, Exports/) and tell me what's there. If the files were moved, find where they are now and put things back so Cutnote can open it. If there's footage but no edit yet, set the edit up. Don't delete or rename anything without asking me.` }),
-    play: (x) => ({ t: "This video won't play", what: `Cutnote found the project, but the browser can't play ${x.comp ? "“" + x.comp + "”" : "this version"}.` + (x.detail ? ` It said: ${x.detail}` : ""),
-      steps: ["Try another version from the version menu at the top.", "If the file is still being written or rendered, wait for it to finish, then reload.", "Some formats don't play in browsers: an MP4 (H.264 video, AAC audio) always does.", "Paste the prompt below into Claude to check the file and convert it if needed."],
-      prompt: `Cutnote can't play "${x.comp || "a version"}" in my project at "${x.path}".${x.detail ? ` The error was: ${x.detail}.` : ""} Please check the file (is it complete, not corrupt, which codecs it uses with ffprobe). If it's a format browsers can't play, make a browser-friendly copy next to it (MP4, H.264 + AAC) without touching the original, and tell me what you found. If it's a HyperFrames composition, run its checks and fix what's broken.` }),
-    player: (x) => ({ t: "The video player isn't installed", what: "Cutnote plays edits with the HyperFrames player, and it couldn't find it on this computer.",
-      steps: ["Open a terminal and run <code>npx hyperframes --version</code> once: it downloads the player.", "Reload this page.", "Still stuck? Run <code>python3 review.py --doctor</code> to see what's missing, or paste the prompt below into Claude."],
-      prompt: `Cutnote says the HyperFrames player isn't installed on my computer, so it can't play my edits. Please check Node.js and npx work, run "npx hyperframes --version" to install the player, then run Cutnote's "review.py --doctor" and fix anything it reports. My project is at "${x.path}".` }),
-    slow: (x) => ({ t: "This is taking a while to load", what: "The project opened, but its video still hasn't loaded.",
-      steps: ["If it's on an external drive, check it's plugged in and awake.", "Very large or long videos can take a moment: give it a few seconds more.", "Reload the page, or try another version from the menu at the top.", "Paste the prompt below into Claude to find out why."],
-      prompt: `Cutnote opened my project at "${x.path}" but the video never finishes loading. Please check the files are all there and readable, that the version I'm opening isn't broken or huge, and that Cutnote's server is running without errors. Tell me what's wrong and fix it if you can, without deleting anything.` }),
-    missing: (x) => ({ t: "That project's folder is missing", what: `Cutnote can't find “${x.name || "this project"}” where it was.`,
-      steps: ["If it's on an external drive, plug it in and try again.", "If you moved the folder, open it from its new place, or ask Claude to find it.", "If it's gone for good, remove it from the Hub with ⋯ › Delete."],
-      prompt: `My Cutnote project "${x.name || ""}" used to be at "${x.path}" and Cutnote can't find it now. Please search my drives for that folder (it may have been moved or renamed), tell me where it is, and add it back to Cutnote Hub with: python3 review.py --add "<the folder>" "${x.name || ""}". Don't move or delete anything.` }),
+    empty: (x) => { const i = here(), studio = i.layout === "studio"; return { t: "Nothing to play in this project",
+      what: i.inside ? `No video or edit in here yet, only ${esc(i.inside)}.` : "This folder is empty. If it's on an external drive, check it's plugged in.",
+      prompt: `Cutnote can't open this project because it has no video or edit to play. Find out why and get it opening.
+
+Folder: ${x.path}
+In it now: ${i.inside || "nothing"}
+Cutnote looks for: ${studio ? 'edits in "Project/<name> Edit" (.html with data-composition-id) and videos in Exports' : "videos (.mp4 .mov .m4v .webm) or edits (.html with data-composition-id) anywhere in the folder"}
+
+1. Read the notes in the folder, if any, to see what should be there.
+2. Search my drives and the Trash for its videos, by the project's name.
+3. If you find them, copy them into ${studio ? "Exports" : "the folder"}. If there's only raw footage, set the edit up. If it was never made, say so and stop.
+
+Only copy. ${NOTHING_LOST}
+Done when ${lists()} has something in "comps". ${SHORT}` }; },
+    play: (x) => { const c = (typeof S !== "undefined" && S.comp) || {}, code = c.kind === "code"; return { t: "This video won't play",
+      what: code ? "Something in this edit is broken. Try another version from the menu at the top." : "It may still be saving, or be a format browsers can't play. Try another version from the menu at the top.",
+      prompt: `Cutnote can't play this ${code ? "edit" : "video"}. Find out why and fix it.
+
+File: ${x.path}/${c.id || x.comp || ""}${x.detail ? `
+Error: ${x.detail}` : ""}
+
+${code ? `1. Check the HTML: missing files, script errors, a missing data-composition-id or duration.
+2. Copy the file beside itself first, then fix only what stops it playing.` : `1. Run ffprobe on it: is it complete, and which codecs does it use?
+2. If browsers can't play it, make a copy beside it with " (web)" on the end of its name: MP4, H.264, yuv420p, AAC, faststart.
+3. If it's damaged or cut short, say so and stop.`}
+
+${code ? "Change only that file. Don't delete, rename or move anything." : NOTHING_LOST}
+Done when ${code ? "it plays in Cutnote with no console errors" : `the copy is listed by ${lists()}`}. ${SHORT}` }; },
+    player: (x) => ({ t: "The video player isn't installed", what: "Run <code>npx hyperframes --version</code> once in a terminal, then try again.",
+      prompt: `Cutnote can't play my edits because the HyperFrames player isn't installed. Install it.
+
+1. Check node --version and npx --version work. If Node is missing, ask me before installing it.
+2. Run npx --yes hyperframes --version (this downloads the player).
+3. Run python3 "${here().app || "review.py"}" --doctor and fix what it says is missing.
+
+Done when the doctor finishes with nothing missing. ${SHORT}` }),
+    slow: (x) => { const c = (typeof S !== "undefined" && S.comp) || {}; return { t: "This is taking a while to load", what: "Big videos and sleeping drives can need a few more seconds. If it's still stuck, try again.",
+      prompt: `A video in Cutnote opens but never finishes loading. Find out why and fix it.
+
+File: ${x.path}/${c.id || ""}
+Server: ${location.origin}
+
+1. Check the drive responds and the file reads right to the end (ffprobe for a video; for an .html edit, check every file it points to exists).
+2. Check the server answers: ${lists()}
+3. If the video is too heavy to play, make a lighter copy beside it with " (web)" on the end of its name: MP4, H.264, 1080p, faststart.
+
+${NOTHING_LOST}
+${SHORT}` }; },
+    missing: (x) => ({ t: "That project's folder is missing", what: `“${esc(x.name || "This project")}” isn't where it was. If it's on an external drive, plug it in and try again.`,
+      prompt: `Cutnote can't find a project's folder. Find it and add it back.
+
+Name: ${x.name || ""}
+It was at: ${x.path}
+
+1. Check the drive in that path is connected. If it isn't, tell me and stop.
+2. Search my drives and the Trash for the folder: it may have been moved or renamed.
+3. If you find it, run: python3 "${here().app || "review.py"}" --add "<the folder>" "${x.name || ""}"
+4. If it's in the Trash, ask me before putting it back.
+
+${NOTHING_LOST}
+${SHORT}` }),
   };
   let probOpen = false;
   window.CutnoteProblem = (kind, x = {}) => {
     if (probOpen || !PROBLEMS[kind]) return;
     probOpen = true; boot.hide();
     const X = Object.assign({ path: (typeof S !== "undefined" && S.info && S.info.root) || "" }, x), P = PROBLEMS[kind](X);
-    const d = modal(`<div class="hb-hd"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 8v5M12 16.5v.5"/><path d="M10.3 3.9L2.6 17.5A2 2 0 004.3 20.5h15.4a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" stroke-linejoin="round"/></svg></i><div><h3>${esc(P.t)}</h3><p>${esc(P.what)}</p></div></div>
-      ${X.path ? `<div class="path"><span title="${esc(X.path)}">${esc(X.path)}</span></div>` : ""}
-      <ol>${P.steps.map(t => `<li><span>${t}</span></li>`).join("")}</ol>
-      <div class="ask"><div class="t">${LOGO_EDITOR.replace('class="mk-ed"', 'class="mk-ed" style="width:16px;height:16px"')}Ask Claude to fix it<button type="button" class="hb-btn cpy" data-cp><svg class="c1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/></svg><svg class="c2" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Copy prompt</button></div><p>${esc(P.prompt)}</p></div>
-      <div class="hb-acts"><button type="button" class="hb-btn ghost" data-reload>Try again</button><button type="button" class="hb-btn" data-reveal>Show the folder</button><button type="button" class="hb-btn primary" data-hub>${LOGO_HUB.replace('class="mk-hub"', 'class="mk-hub" style="width:15px;height:15px"')}Open Cutnote Hub</button></div>`);
-    d.el.classList.add("hb-prob");
+    const d = modal(`<div class="hb-hd"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 8v5M12 16.5v.5"/><path d="M10.3 3.9L2.6 17.5A2 2 0 004.3 20.5h15.4a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" stroke-linejoin="round"/></svg></i><div><h3>${esc(P.t)}</h3><p>${P.what}</p></div></div>
+      <div class="ask"><div class="t">${LOGO_EDITOR.replace('class="mk-ed"', 'class="mk-ed" style="width:15px;height:15px"')}Ask Claude to fix it<button type="button" class="hb-cp" data-cp aria-label="Copy the prompt"><span class="a"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/></svg>Copy prompt</span><span class="b" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Copied</span></button></div><pre tabindex="0" aria-label="The prompt">${esc(P.prompt)}</pre></div>
+      <div class="hb-acts"><button type="button" class="hb-btn" data-reload><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 10-2.3 6.3M20 5v6h-6"/></svg>Try again</button><button type="button" class="hb-btn" data-reveal>${I.folder}Show the folder</button><button type="button" class="hb-btn primary" data-hub>${LOGO_HUB.replace('class="mk-hub"', 'class="mk-hub" style="width:14px;height:14px"')}Open Cutnote Hub</button></div>`, "hb-prob");
     d.onclose = () => { probOpen = false; };   // however it closes: ✕, Esc, outside or a button
-    d.el.querySelector("[data-cp]").onclick = e => navigator.clipboard.writeText(P.prompt).then(() => { (window.copyTick || (() => {}))(e.currentTarget); say("Prompt copied: paste it into Claude"); }, () => say("Couldn't copy: select the text instead"));
+    const cp = d.el.querySelector("[data-cp]"), pre = d.el.querySelector("pre");
+    cp.onclick = async () => {
+      try { await navigator.clipboard.writeText(P.prompt); }
+      catch { getSelection().selectAllChildren(pre); return say("Couldn't copy it: the prompt is selected, so press ⌘C"); }
+      clearTimeout(cp._t); cp.classList.add("done"); cp.setAttribute("aria-label", "Copied");
+      cp._t = setTimeout(() => { cp.classList.remove("done"); cp.setAttribute("aria-label", "Copy the prompt"); }, 2200);
+    };
     d.el.querySelector("[data-reload]").onclick = () => location.reload();
     d.el.querySelector("[data-reveal]").onclick = () => { const id = x.id || (typeof S !== "undefined" && S.info && S.info.project); if (id) api({ action: "reveal", id }).catch(err => say(err.message)); };
     d.el.querySelector("[data-hub]").onclick = () => { d.close(); H.show(true); };
