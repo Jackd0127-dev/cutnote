@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cutnote</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23c6f432'/%3E%3Cg fill='none' stroke='%23141a00' stroke-width='2.6' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='3.4'/%3E%3Ccircle cx='11' cy='21' r='3.4'/%3E%3Cpath d='M24 8L13.5 18.5M18.5 18.5L24 24'/%3E%3C/g%3E%3C/svg%3E">
+<script>
+  // a project opened in its own tab has its own address, so the look, the sort and "seen the tour" are handed over in the link
+  if (location.hash.startsWith("#tab=")) { try {
+    const x = JSON.parse(decodeURIComponent(location.hash.slice(5)));
+    for (const k of ["theme", "hubsort", "hubtour", "edtour"]) if (typeof x[k] === "string") localStorage.setItem("cutnote:" + k, x[k].slice(0, 20));
+    if (typeof x.name === "string") sessionStorage.setItem("cutnote:opening", JSON.stringify({ name: x.name, img: String(x.img || "") }));
+  } catch {} history.replaceState(null, "", location.pathname + location.search); }
+</script>
 <script>try { const t = localStorage.getItem("cutnote:theme"); document.documentElement.dataset.theme = t === "dark" ? "dark" : "light"; } catch {}</script>
 <script src="/_hf/hyperframes-player.global.js"></script>
 <style>
@@ -684,9 +692,58 @@
     #bottom { grid-row: 3; }
     header h1 { max-width: 28vw; }
   }
+
+  /* the loading screen: shown from the first frame when the page opens on the Hub, or on a project picked in it (hub.js runs it) */
+  #boot { position: fixed; inset: 0; z-index: 500; display: grid; place-content: center; justify-items: center; gap: 0; background: var(--bg); color: var(--ink);
+    opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .34s ease, visibility 0s linear .34s; }
+  .booting #boot { opacity: 1; visibility: visible; pointer-events: auto; transition-delay: 0s; }
+  #boot.now { transition: none; }
+  #boot::before { content: ""; position: absolute; left: 50%; top: 44%; width: 560px; height: 560px; translate: -50% -50%; border-radius: 50%; background: radial-gradient(circle, rgba(198,244,50,.2), transparent 62%); pointer-events: none; }
+  #boot > * { position: relative; }
+  #boot .mark { width: 76px; height: 76px; border-radius: 23px; background: #16171a; box-shadow: 0 18px 50px rgba(0,0,0,.22), inset 0 0 0 1px rgba(198,244,50,.25); }
+  #boot .mark i { position: absolute; left: 17px; top: 17px; width: 19px; height: 19px; border-radius: 6px; background: var(--accent); animation: btRun 2.64s cubic-bezier(.5,0,.2,1) infinite; }
+  #boot .mark i:nth-child(2) { opacity: .5; animation-delay: -1.76s; }
+  #boot .mark i:nth-child(3) { opacity: .5; animation-delay: -.88s; }
+  #boot .mark i:nth-child(1)::after { content: ""; position: absolute; left: 7px; top: 5.5px; border: solid transparent; border-width: 4px 0 4px 6.5px; border-left-color: #16171a; }
+  /* three tiles chase the empty corner of a 2 x 2 grid */
+  @keyframes btRun { 0% { transform: translate(23px, 23px); } 8.33%, 25% { transform: translate(0, 23px); } 33.33%, 50% { transform: none; } 58.33%, 75% { transform: translate(23px, 0); } 83.33%, 100% { transform: translate(23px, 23px); } }
+  #boot .shot { display: none; width: 168px; aspect-ratio: 4 / 5; border-radius: 18px; overflow: hidden; background: linear-gradient(150deg, var(--panel-2), var(--raise)); box-shadow: 0 0 0 2px var(--accent), 0 0 34px rgba(198,244,50,.35), 0 24px 60px rgba(0,0,0,.25); }
+  #boot .shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #boot.proj .shot { display: block; } #boot.proj .mark { display: none; }
+  #boot b { margin-top: 22px; max-width: min(440px, 84vw); font: 750 19px/1.25 -apple-system, system-ui, sans-serif; letter-spacing: -.02em; text-align: center; text-wrap: balance; }
+  #boot small { margin-top: 6px; min-height: 18px; color: var(--dim); font: 500 13px/18px -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  #boot .bar { width: 172px; height: 4px; margin-top: 18px; border-radius: 2px; overflow: hidden; background: var(--line-2); }
+  #boot .bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); box-shadow: 0 0 12px var(--accent); transform: scaleX(.06); transform-origin: left; transition: transform .5s cubic-bezier(.22,1,.36,1); }
+  [data-theme="light"] #boot .bar i { background: #9ccb0a; box-shadow: none; }
+  @media (prefers-reduced-motion: reduce) { #boot, #boot .bar i { transition: none; } #boot .mark i { animation-play-state: paused; } }
 </style>
 </head>
 <body>
+<div id="boot" role="status" aria-live="polite"><div class="mark" aria-hidden="true"><i></i><i></i><i></i></div><div class="shot" aria-hidden="true"></div><b>Cutnote Hub</b><small>Finding your videos</small><div class="bar" aria-hidden="true"><i></i></div></div>
+<script>
+  // decided before anything is painted: no flash of the editor on the way to the Hub or to a project
+  (() => {
+    const el = document.getElementById("boot"), root = document.documentElement;
+    const B = (window.CutnoteBoot = {
+      kind: null, turn: 0, timer: 0,
+      set(to, text) { el.querySelector(".bar i").style.transform = `scaleX(${Math.max(.06, Math.min(1, to))})`; if (text != null) el.querySelector("small").textContent = text; },
+      show(kind, x = {}, now) {
+        B.kind = kind; el.classList.toggle("proj", kind === "project"); el.classList.toggle("now", !!now);
+        el.querySelector("b").textContent = kind === "project" ? x.name || "Your project" : "Cutnote Hub";
+        const shot = el.querySelector(".shot"); shot.replaceChildren();
+        if (kind === "project" && /^\/api\/hub\/thumb\?/.test(x.img || "")) { const im = new Image(); im.alt = ""; im.onerror = () => im.remove(); im.src = x.img; shot.append(im); }
+        B.set(.06, kind === "project" ? "Opening" : "Finding your videos");
+        root.classList.add("booting");
+        clearTimeout(B.timer); const mine = ++B.turn; B.timer = setTimeout(() => B.hide(mine), 15000);   // whatever happens, it never stays
+        return mine;
+      },
+      // with a number: only if nobody has shown it again since
+      hide(mine) { if (mine && mine !== B.turn) return; clearTimeout(B.timer); B.kind = null; el.classList.remove("now"); root.classList.remove("booting"); },
+    });
+    let p = null; try { p = JSON.parse(sessionStorage.getItem("cutnote:opening")); sessionStorage.removeItem("cutnote:opening"); } catch {}
+    if (location.hash === "#hub") B.show("hub", {}, true); else if (p) { B.show("project", p, true); B.set(.6); }
+  })();
+</script>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
