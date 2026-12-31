@@ -8,6 +8,7 @@
 <script>
   // a project opened in its own tab has its own address, so the look, the sort and "seen the tour" are handed over in the link
   if (location.hash.startsWith("#tab=")) { try {
+    sessionStorage.removeItem("cutnote:washub");   // opened in a tab of its own: there's no Hub behind it to go back to (hub.js)
     const x = JSON.parse(decodeURIComponent(location.hash.slice(5)));
     for (const k of ["theme", "hubsort", "hubtour", "edtour"]) if (typeof x[k] === "string") localStorage.setItem("cutnote:" + k, x[k].slice(0, 20));
     if (typeof x.hubat === "string") sessionStorage.setItem("cutnote:hubat", x.hubat.slice(0, 400));
@@ -1274,7 +1275,7 @@ async function loadComp(id, keepTime) {
   const c = S.info.comps.find(x => x.id === id) || S.info.comps[0];
   if (!c) { err("No versions found in this video's Project folder yet."); return; }
   const resume = keepTime ? { t: S.t, playing: S.playing } : null;
-  S.comp = c; S.mtime = c.mtime; store.set("hfr:" + S.info.video, c.id);
+  S.comp = c; S.mtime = c.mtime;
   if (outSpeed()) S.rate = outSpeed();   // play it the way it will export
   speedItems();
   DD.comp.set(c.id); err("");
@@ -1293,7 +1294,7 @@ async function loadComp(id, keepTime) {
     const t = resume ? (srcN(resume.t) ? (mediaOf(srcN(resume.t)) ? resume.t : 0) : Math.min(resume.t, S.dur || resume.t)) : 0;
     a.seek(t); S.t = t;
     applyClipEdits();
-    if (resume && resume.playing) a.play();
+    if (resume && resume.playing && !CLOCK.behind()) a.play();
   };
   layoutLanes(); TL.mreg = {};
   const se = (S.allEdits || {})[c.id];
@@ -2082,6 +2083,7 @@ $("#fwd").onclick = e => step(e.shiftKey ? 0.1 : 1 / FPS);
 const DD = {
   comp: Dropdown($("#ddComp"), { onChange: (v, prev) => {
     if (INK.draft.length && !confirm("Discard your unsaved drawing?")) { DD.comp.set(prev); return; }
+    api("/api/notes", { op: "pick", comp: v }).then(() => { S.info.open = v; }).catch(() => {});   // this project now opens on it, and its card in the Hub shows it
     S.inT = S.outT = null; showRange(); loadComp(v); } }),
   speed: Dropdown($("#ddSpeed"), { onChange: (v, prev) => { if (v === "custom") { DD.speed.set(prev); SPD.open(true); return; } setRate(+v); } }),
   format: Dropdown($("#ddFormat"), { prefix: "Format", onChange: v => setFormat(v) }),
@@ -2380,22 +2382,69 @@ function frame() {
   try { drawInk(); } catch (e) { console.error("drawInk", e); }
   try { feDraw(); renderInsp(); } catch (e) { console.error("feDraw", e); }
 }
-async function poll() {
-  try {
-    if (S.comp) {
-      const st = await api("/api/stat?id=" + encodeURIComponent(S.comp.id));
-      const m = st[S.comp.id];
-      if (m && S.mtime && m > S.mtime + 0.001) {
-        const info = await api("/api/info"); S.info = info; fillComps();
-        await loadComp(S.comp.id, true); toast("Rebuilt: reloaded at " + fmt(S.t));
-        const d = await api("/api/notes"); S.notes = d.notes || []; S.approved = d.approved || {}; S.outSpeed = d.outSpeed || {}; S.allEdits = d.edits || {}; S.changes = d.changes || {}; renderNotes();
-      }
-      if (st.__notes !== S.notesMtime) { S.notesMtime = st.__notes; const d = await api("/api/notes"); S.notes = d.notes || []; S.approved = d.approved || {}; S.outSpeed = d.outSpeed || {}; S.allEdits = d.edits || {}; S.changes = d.changes || {}; renderNotes(); tlSync(); draw(); }
+/* Videos and pictures added, moved, renamed or deleted in Finder (or by another tab) show up here by themselves: the server sends
+   a number with every poll that changes when the project's files do. */
+const FILES = { sig: null, next: null, at: -1e9, lost: 0, away: false };
+async function filesSeen(sig) {
+  if (sig == null) { FILES.away = true; return; }   // the folder is away (an unplugged drive): keep everything as it is
+  const now = performance.now();
+  if (FILES.sig == null) FILES.sig = sig;
+  else if (sig !== FILES.sig || FILES.away) {
+    if (sig !== FILES.next && now - FILES.at < 4000) { FILES.next = sig; return; }   // still changing (a file being copied in): not on every poll
+    FILES.at = now; if (!await syncFiles()) return;
+    const v = S.player && (S.player.base || S.player).el;
+    if (FILES.away && v && v.error && S.comp && !INK.draft.length) await loadComp(S.comp.id, true);   // the drive is back: so is the picture
+    FILES.sig = sig; FILES.away = false; return;   // (noted once it worked, so one that failed is tried again)
+  }
+  if (FILES.lost && now - FILES.lost > 2500) return syncFiles();
+}
+// says whether it went through: one that didn't is tried again on a later poll
+async function syncFiles(sure) {   // sure: the person just deleted or moved something here, so a missing version isn't one being replaced
+  const info = await api("/api/info"); if (!info || !info.comps || info.project !== S.info.project) return false;
+  const ids = i => i.comps.map(c => c.id).join("|"), before = ids(S.info), c = S.comp;
+  // still there, only not a version any more (footage, once there's an export): it stays open, and in the list, until another is picked
+  if (c && !info.comps.some(x => x.id === c.id)) { const at = (await api("/api/stat?id=" + encodeURIComponent(c.id)))[c.id]; if (at != null) info.comps.push({ ...c, mtime: at }); }
+  if (S.comp !== c) return false;
+  S.info = info;
+  if (before !== ids(info)) { fillComps(); if (c) DD.comp.set(c.id); }
+  if (c && info.comps.some(x => x.id === c.id)) FILES.lost = 0;
+  else if (c && INK.draft.length) FILES.lost = FILES.lost || performance.now();   // never under an unsaved drawing
+  else if (c && !sure && !FILES.lost) FILES.lost = performance.now();   // a new build may be taking its place: look again in a moment
+  else if (!c || sure || performance.now() - FILES.lost > 2400) {
+    FILES.lost = 0;
+    if (!info.comps.length) { if (c) location.reload(); return true; }   // nothing left to play
+    await loadComp(info.open);
+    if (c) toast(`${c.id.split("/").pop()} isn't in this project any more, so this is ${S.comp.id.split("/").pop()}`, { kind: "info", id: "gone" });
+  }
+  return !window.FootageBar || await FootageBar.sync();
+}
+// back from the Hub: the project opens on the video its card shows
+async function openMain() {
+  try { await look(); await syncFiles(); } catch { return; }   // what an AI or another tab saved meanwhile first
+  if (S.comp && S.info.open && S.info.open !== S.comp.id && !INK.draft.length && !CLOCK.behind()) await loadComp(S.info.open);
+}
+let looking = null;
+const look = () => looking || (looking = lookOnce().finally(() => { looking = null; }));   // one at a time
+async function lookOnce() {
+  if (S.comp || S.info) {
+    const st = await api("/api/stat" + (S.comp ? "?id=" + encodeURIComponent(S.comp.id) : ""));
+    await filesSeen(st.__files);
+    if (!S.comp) return;
+    const m = st[S.comp.id];
+    if (m && S.mtime && m > S.mtime + 0.001) {
+      const info = await api("/api/info"); if (!info.comps.some(c => c.id === S.comp.id)) info.comps.push({ ...S.comp, mtime: m }); S.info = info; fillComps();
+      await loadComp(S.comp.id, true); toast("Rebuilt: reloaded at " + fmt(S.t));
+      const d = await api("/api/notes"); S.notes = d.notes || []; S.approved = d.approved || {}; S.outSpeed = d.outSpeed || {}; S.allEdits = d.edits || {}; S.changes = d.changes || {}; renderNotes();
     }
-    $("#live").style.opacity = 1;
-  } catch { $("#live").style.opacity = .3; }
+    if (st.__notes !== S.notesMtime) { S.notesMtime = st.__notes; const d = await api("/api/notes"); S.notes = d.notes || []; S.approved = d.approved || {}; S.outSpeed = d.outSpeed || {}; S.allEdits = d.edits || {}; S.changes = d.changes || {}; renderNotes(); tlSync(); draw(); }
+  }
+  $("#live").style.opacity = 1;
+}
+async function poll() {
+  if (!CLOCK.away()) try { await look(); } catch { $("#live").style.opacity = .3; }
   setTimeout(poll, 1200);
 }
+document.addEventListener("visibilitychange", () => { if (!CLOCK.away() && S.info) look().catch(() => {}); });   // back to this tab: what was saved meanwhile comes first
 function fillComps() {
   DD.comp.setItems(S.info.comps.map(c => { const l = c.label.replace(/^(Video|Render): /, ""); return { value: c.id, label: l, short: l, group: c.kind === "code" ? "Live code" : /^Footage\//.test(c.id) ? "Footage" : "Video files" }; }));
 }
@@ -2578,9 +2627,8 @@ async function init() {
   fillComps(); fmtItems();
   if (!S.info.comps.length) err("No compositions or video files found in " + (S.info.root || S.info.video) + ".");
   const d = await api("/api/notes"); S.notes = d.notes || []; S.approved = d.approved || {}; S.outSpeed = d.outSpeed || {}; S.allEdits = d.edits || {}; S.changes = d.changes || {};
-  const st = await api("/api/stat"); S.notesMtime = st.__notes;
-  const last = store.get("hfr:" + S.info.video);
-  await loadComp(S.info.comps.some(c => c.id === last) ? last : (S.info.comps[0] || {}).id);
+  const st = await api("/api/stat"); S.notesMtime = st.__notes; FILES.sig = st.__files;
+  await loadComp(S.info.open);   // the same video its card in the Hub shows
   fitView(); CLOCK.on(frame); poll();
 }
 document.addEventListener("DOMContentLoaded", init);

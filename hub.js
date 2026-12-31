@@ -154,7 +154,7 @@
   .hb-new i svg { width: 20px; height: 20px; }
   .hb-new:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .hb-empty { max-width: 460px; margin: 60px auto; text-align: center; color: var(--dim); font-size: 14px; line-height: 1.5; }
-  .hb-menu { position: fixed; z-index: 320; min-width: 220px; padding: 6px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line-2); box-shadow: 0 18px 50px rgba(0,0,0,.22);
+  .hb-menu { position: fixed; z-index: 345; min-width: 220px; padding: 6px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line-2); box-shadow: 0 18px 50px rgba(0,0,0,.22);
     opacity: 0; transform: translateY(-4px); pointer-events: none; transition: opacity .12s ease, transform .14s ease; }
   .hb-menu.up { transform: translateY(4px); }
   .hb-menu.on { opacity: 1; transform: none; pointer-events: auto; }
@@ -363,7 +363,11 @@
   /* the way back from a video to the Hub */
   #hubBack { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 12px 0 7px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--ink); font: 600 13px -apple-system, system-ui, sans-serif; cursor: pointer; transition: background .12s, border-color .12s; }
   #hubBack:hover { background: var(--hover); border-color: var(--line-2); } #hubBack:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  #hubBack svg { width: 16px; height: 16px; }
+  #hubBack svg { width: 16px; height: 16px; } #hubBack[hidden] { display: none; }
+  .hb-warn { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, #d98a12 14%, var(--panel)); color: var(--ink); font-size: 12.5px; line-height: 1.45; } .hb-warn:empty { display: none; }
+  .hb-dlg .cl-hd { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; padding-right: 30px; } .hb-dlg .cl-hd > div { min-width: 0; } .hb-dlg .cl-hd h3 { padding: 0; font-size: 17px; } .hb-dlg .cl-hd p { margin: 2px 0 0; color: var(--dim); font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
+  .hb-dlg .cl-hd img { flex: none; width: 58px; height: 42px; border-radius: 9px; object-fit: contain; background: #0b0b0c; }
+  .hb-dlg.cl .ns-q { display: block; margin: 0 0 8px; } .hb-dlg.cl .ns-list { min-height: 160px; max-height: min(430px, 52vh); } .cl-more { padding: 8px 10px; color: var(--faint); font-size: 12px; }
   @media (max-width: 900px) { #hubBack span { display: none; } #hubBack { padding: 0 7px; } }`;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 
@@ -415,6 +419,9 @@
   // one click back to the Hub, where you left it
   const backBtn = document.createElement("button"); backBtn.type = "button"; backBtn.id = "hubBack"; backBtn.innerHTML = `${I.back}<span>Back</span>`;
   backBtn.dataset.tip = "Back to all your videos in Cutnote Hub"; backBtn.setAttribute("aria-label", "Back to Cutnote Hub"); backBtn.onclick = () => H.show(true); title.before(backBtn);
+  // only when there is something to go back to: a project opened in a tab of its own (or straight from a link) never had the Hub before it
+  const cameFromHub = on => { try { if (on) sessionStorage.setItem("cutnote:washub", "1"); return sessionStorage.getItem("cutnote:washub") === "1"; } catch { return true; } };
+  backBtn.hidden = !cameFromHub();
   // hover reveals the Editor / Hub menu; picking one switches with the Hub's fade
   function brandMenu(el) {
     let t = 0; const btn = el.querySelector(".brandBtn"), set = on => { el.classList.toggle("open", on); btn.setAttribute("aria-expanded", String(on)); };
@@ -516,14 +523,25 @@
   // Going to the Hub closes the project: it can be deleted, and opening it again is instant because the page keeps it ready.
   // Once its folder is gone there's nothing to go back to
   const nothingOpen = () => { if (H.left) return true; if (!H.data || !entered) return false; const p = H.data.projects.find(p => p.loaded); return !p || !p.exists; };
+  // ...and nothing it was playing carries on: the video, a clip in the Footage sidebar, a sound effect or a track being tried out
+  const quiet = () => {
+    try { if (typeof pause === "function" && S.player) pause(); } catch {}
+    if (window.FootageBar && FootageBar.quiet) FootageBar.quiet();
+    if (window.SfxDrawer && SfxDrawer.stop) SfxDrawer.stop();
+    if (window.MusicDrawer && MusicDrawer.stop) MusicDrawer.stop();
+    if (typeof SFXA !== "undefined") for (const a of SFXA.values()) a.pause();
+    document.querySelectorAll("video, audio").forEach(v => { if (!v.paused && !v.closest("#hub, .hb-modal")) v.pause(); });
+  };
+  // one that was still loading when the Hub opened doesn't start behind it
+  document.addEventListener("play", e => { if (document.body.classList.contains("hub-on") && e.target.closest && !e.target.closest("#hub, .hb-modal")) e.target.pause(); }, true);
   H.show = (on, noTour) => {
     if (!on && document.body.classList.contains("hub-on") && nothingOpen()) { if (location.hash !== "#hub") history.replaceState(null, "", "#hub"); closeMenu(); return say("No video is open: pick one"); }
     const n = ++showN; closeMenu();
     setTimeout(() => window.CutnoteAsk && CutnoteAsk(), 0);
     hub.setAttribute("aria-hidden", String(!on));
-    if (!on) { if (boot.kind === "hub") boot.hide(); document.body.classList.remove("hub-on"); if (location.hash === "#hub") history.replaceState(null, "", location.pathname + location.search); return; }
+    if (!on) { if (boot.kind === "hub") boot.hide(); document.body.classList.remove("hub-on"); if (location.hash === "#hub") history.replaceState(null, "", location.pathname + location.search); if (typeof openMain === "function" && typeof S !== "undefined" && S.info) openMain(); return; }
     const hh = document.querySelector("body > header, header"); if (hh && hh.offsetHeight) hub.querySelector(".hb-top").style.height = hh.offsetHeight + "px";
-    if (typeof S !== "undefined" && S.playing && typeof pause === "function") pause();
+    quiet(); backBtn.hidden = !cameFromHub(true);
     if (location.hash !== "#hub") history.replaceState(null, "", "#hub");
     if (!entered) { openings = firstOpen(n); if (!noTour && !toured() && !tourEl) openings.then(() => n === showN && H.tour(false)); return; }
     let shown = false;
@@ -568,7 +586,7 @@
   const upId = () => { const k = H.stack && stackOf(H.stack); return (k && k.parent) || null; };
   const NOSTAGE = "none";
   const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
-  const thumb = p => `/api/hub/thumb?id=${p.id}&v=${encodeURIComponent(p.changed || "")}`;
+  const thumb = p => `/api/hub/thumb?id=${p.id}&v=${encodeURIComponent(p.thumb || p.changed || "")}`;
   const pic = p => `<img alt="" loading="lazy" draggable="false" src="${thumb(p)}" onload="this.classList.add('in')" data-pic="${p.id}" onerror="CutnoteHub.noPic(this)">`;   // fades in once it has loaded
   // nothing to show for this one: a stack picks another for its cover
   let repic = 0;
@@ -821,6 +839,7 @@
   let lookedAt = 0;
   const lookAgain = () => { if (document.hidden || !document.body.classList.contains("hub-on") || Date.now() - lookedAt < 3000) return; lookedAt = Date.now(); load(); };
   window.addEventListener("focus", lookAgain); document.addEventListener("visibilitychange", lookAgain);
+  document.documentElement.addEventListener("pointerenter", lookAgain);   // the pointer coming back from a Finder window beside this one
   const proj = id => H.data.projects.find(p => p.id === id);
 
   async function open(p) {
@@ -1139,7 +1158,7 @@
     return ret;
   }
   // watch a project's video without opening it: the newest export or draft first, any other video from the list
-  let previewing = 0;
+  let previewing = 0; const loadList = load;
   async function preview(p) {
     if (!p) return;
     const n = ++previewing; closeMenu(); let vids;
@@ -1148,7 +1167,7 @@
     if (!vids.length) return say(`No video in ${p.name} yet`);
     const groups = [...new Set(vids.map(v => v.kind))];
     const d = modal(`<div class="pvtop"><h3>${esc(p.name)}</h3><p data-what></p></div><div class="pvbox"><video controls playsinline autoplay></video><div class="pvno" data-no hidden></div></div>
-      <div class="pvbar">${vids.length > 1 ? `<select aria-label="Which video">${groups.map(g => `<optgroup label="${g}">${vids.map((v, i) => v.kind === g ? `<option value="${i}">${esc(v.name)}</option>` : "").join("")}</optgroup>`).join("")}</select>` : ""}<button type="button" class="hb-btn primary" data-go>${I.open}Open project</button></div>`, "pv");
+      <div class="pvbar">${vids.length > 1 ? `<select aria-label="Which video">${groups.map(g => `<optgroup label="${g}">${vids.map((v, i) => v.kind === g ? `<option value="${i}">${esc(v.name)}</option>` : "").join("")}</optgroup>`).join("")}</select>` : ""}<button type="button" class="hb-btn" data-file aria-haspopup="menu" aria-expanded="false" aria-label="Show in Finder, move or delete this video" title="Show in Finder, move or delete this video">${I.dots}</button><button type="button" class="hb-btn primary" data-go>${I.open}Open project</button></div>`, "pv");
     const $d = s => d.el.querySelector(s), v = $d("video"), pickEl = $d("select");
     d.el.setAttribute("aria-label", `Watch ${p.name}`);
     const load = i => {
@@ -1159,8 +1178,71 @@
     if (pickEl) { pickEl.value = "0"; pickEl.onchange = () => { load(+pickEl.value); v.focus({ preventScroll: true }); }; }
     d.el.addEventListener("keydown", e => { if (e.key === "Escape") return; e.stopPropagation(); if (e.key === " " && !e.target.closest("button, select, video")) { e.preventDefault(); v.paused ? v.play().catch(() => {}) : v.pause(); } });
     d.onclose = () => { v.pause(); v.removeAttribute("src"); v.load(); };   // lets go of its connection too
+    const fileMenu = at => { const x = vids[pickEl ? +pickEl.value : 0]; v.pause(); H.clipMenu(at, { project: p.id, file: x.f, name: x.name, before: () => d.close() }, () => loadList(true)); };
+    $d("[data-file]").onclick = e => fileMenu(e.currentTarget); $d(".pvbox").addEventListener("contextmenu", e => { e.preventDefault(); fileMenu(e); });
     $d("[data-go]").onclick = e => { d.close(); (e.metaKey || e.ctrlKey ? openTab : open)(p); };
     load(0); v.focus({ preventScroll: true });
+  }
+  /* ---------- a video or picture's own menu: right-click it in the Footage sidebar, or ⋯ in the Hub's preview ----------
+     c: { project (id), file (its place in the project), name, img, open (the editor is showing it), used (times on this timeline),
+     before() (let go of it: about to go) }. done: it went */
+  H.clipMenu = (at, c, done) => {
+    const mac = /Mac/i.test(navigator.platform), where = mac ? "Show in Finder" : /Win/i.test(navigator.platform) ? "Show in Explorer" : "Show the folder";
+    const go = x => api(Object.assign({ action: "clip", id: c.project, file: c.file }, x));
+    let btn = at;
+    if (!at.getBoundingClientRect) {   // a right-click: the menu opens at the pointer (or under the card, from the keyboard)
+      const el = at.target.closest(".fc") || at.target, r = el.getBoundingClientRect(), key = !at.clientX && !at.clientY, x = key ? r.left : at.clientX, y = key ? r.bottom : at.clientY;
+      btn = { isConnected: true, contains: () => false, setAttribute() {}, matches: () => key || at.button !== 2, focus: o => el.focus && el.focus(o), getBoundingClientRect: () => ({ left: x, right: x, top: y + 4, bottom: y - 4 }) };
+    }
+    popMenu(btn, `<button data-m="reveal">${I.folder}${where}</button><button data-m="move">${I.stack}Move to another project…</button><hr><button data-m="trash" class="danger">${I.trash}Delete…</button>`, m => {
+      if (m === "reveal") go({ do: "reveal" }).catch(e => say(e.message)); else if (m === "move") moveClip(c, go, done); else trashClip(c, go, done);
+    }, true);
+  };
+  const clipHead = (c, h, p) => `<div class="cl-hd">${c.img ? `<img alt="" src="${esc(c.img)}" onerror="this.remove()">` : ""}<div><h3>${h}</h3><p>${p}</p></div></div><div class="hb-warn" data-w role="status"></div>`;
+  // what stops working without it, said before it goes
+  const clipWarn = async (c, go, d) => {
+    try {
+      const u = await go({ do: "uses" }), w = d.el.querySelector("[data-w]"), out = [];
+      if (c.used || u.edits.length) out.push(`It's on the timeline${u.edits.length > 1 ? ` of ${u.edits.length} versions` : c.used > 1 ? ` ${c.used} times` : ""}. Those parts go blank, and you can't export until you take them off.`);
+      if (u.builds.length) out.push(`${u.builds.length > 1 ? `${u.builds.length} built versions play it` : "A built version plays it"}, so ${u.builds.length > 1 ? "they" : "it"} will have a gap.`);
+      if (c.open) out.push("It's the video open in the editor.");
+      w.textContent = out.join(" ");
+    } catch {}
+  };
+  const keysIn = d => d.el.addEventListener("keydown", e => { if (e.key !== "Escape") e.stopPropagation(); });   // the editor's shortcuts stay out of it
+  function trashClip(c, go, done) {
+    const d = modal(`${clipHead(c, `Delete "${esc(c.name)}"?`, "The file goes to the Trash, so you can still put it back from there.")}
+      <div class="hb-err" data-e role="alert"></div><div class="hb-acts"><button type="button" class="hb-btn ghost" data-x>Cancel</button><button type="button" class="hb-btn danger" data-t>${I.trash}Move to Trash</button></div>`, "cl");
+    keysIn(d); clipWarn(c, go, d); d.el.querySelector("[data-x]").onclick = d.close; const b = d.el.querySelector("[data-t]"); b.focus();
+    b.onclick = async () => {
+      if (b.disabled) return; b.disabled = true;
+      try { if (c.before) c.before(); await go({ do: "trash" }); d.close(); say(`${c.name} moved to the Trash`); done && done(); } catch (e) { b.disabled = false; d.el.querySelector("[data-e]").textContent = e.message; }
+    };
+  }
+  async function moveClip(c, go, done) {
+    const d = modal(`${clipHead(c, "Move to another project", `“${esc(c.name)}” moves in ${/Mac/i.test(navigator.platform) ? "Finder" : "its folder"} too.`)}
+      <label class="ns-q">${I.search}<input type="search" data-q placeholder="Search projects" aria-label="Search projects" autocomplete="off" spellcheck="false"></label>
+      <div class="ns-list ns-one" role="listbox" aria-label="Projects"><div class="cl-more">Loading your projects…</div></div>
+      <div class="hb-err" data-e role="alert"></div><div class="hb-acts"><button type="button" class="hb-btn ghost" data-x>Cancel</button></div>`, "ns one cl");
+    const q = d.el.querySelector("[data-q]"), list = d.el.querySelector(".ns-list"), err = d.el.querySelector("[data-e]"); let busy = false;
+    keysIn(d); clipWarn(c, go, d); d.el.querySelector("[data-x]").onclick = d.close; q.focus();
+    if (!H.data) await load(); if (!H.data) { d.close(); return say("Couldn't load your projects"); }
+    const when = p => p.opened || p.changed || "", all = H.data.projects.filter(p => p.exists && p.id !== c.project).sort((a, b) => when(b).localeCompare(when(a)));
+    const row = p => `<div class="ns-row" role="option" tabindex="-1" data-id="${esc(p.id)}" aria-selected="false"><span class="ns-th">${p.pic ? `<img alt="" loading="lazy" src="${thumb(p)}" onerror="this.remove()">` : ""}<em>${initial(p)}</em></span><span class="ns-tx"><b title="${esc(p.path)}">${esc(p.name)}</b><small>${esc(where(p.path))}${p.stage ? " · " + esc(p.stage) : ""}</small></span><span class="ns-go-ic">${I.back}</span></div>`;
+    const draw = () => {
+      const w = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean), hit = all.filter(p => { const s = (p.name + " " + p.folder + " " + where(p.path)).toLowerCase(); return w.every(x => s.includes(x)); });
+      list.innerHTML = hit.slice(0, 60).map(row).join("") + (hit.length > 60 ? `<div class="cl-more">${hit.length - 60} more: type part of a name to find them</div>` : hit.length ? "" : `<div class="cl-more">No project matches</div>`); R.reset(); list.scrollTop = 0;
+    };
+    const pick = async r => {
+      const p = r && all.find(x => x.id === r.dataset.id); if (!p || busy) return; busy = true; err.textContent = ""; list.style.opacity = .5;
+      const slow = setTimeout(() => say(`Moving ${c.name}…`), 700);   // another drive: it has to be copied across
+      try { if (c.before) c.before(); await go({ do: "move", to: p.id }); d.close(); say(`Moved ${c.name} to ${p.name}`); done && done(); }
+      catch (e) { busy = false; list.style.opacity = ""; err.textContent = e.message; } finally { clearTimeout(slow); }
+    };
+    const R = rover(list, { enter: pick, space: pick, top: q }); draw();
+    q.addEventListener("input", draw);
+    q.addEventListener("keydown", e => { if (e.key === "ArrowDown") { e.preventDefault(); const f = R.rows()[0]; if (f) R.to(f); } else if (e.key === "Enter") { e.preventDefault(); const rs = R.rows(); if (rs.length === 1) pick(rs[0]); else if (rs[0]) R.to(rs[0]); } });
+    list.addEventListener("click", e => pick(e.target.closest(".ns-row")));
   }
   function linkContent(p) {
     const d = modal(`<h3>Link to Content OS</h3><p>Paste the link to this video's page in Content OS. The Content OS button on its card then opens that page.</p>
@@ -1577,9 +1659,9 @@ ${SHORT}` }),
 
   document.addEventListener("keydown", e => {
     if (e.key === "Escape" && boot.kind === "hub") { e.preventDefault(); e.stopImmediatePropagation(); H.show(false); return; }   // changed your mind while it loads
+    if (e.key === "Escape" && menuEl) { e.preventDefault(); e.stopImmediatePropagation(); closeMenu(true); return; }
     if (!document.body.classList.contains("hub-on")) return;
     if (document.querySelector(".hb-modal:not(.out)")) return;   // a sheet is open: it has the keys
-    if (e.key === "Escape" && menuEl) { e.preventDefault(); closeMenu(true); return; }
     if (e.key === "Escape" && !menuEl && !(e.target.closest && e.target.closest("[contenteditable=true]"))) { e.preventDefault(); if (H.stage) { H.stage = ""; mainEl.scrollTop = 0; paint({ exit: true, stagger: true }); } else if (H.stack) go(upId()); else H.show(false); }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") { e.preventDefault(); hub.querySelector("[data-q]").focus(); }
   }, true);
