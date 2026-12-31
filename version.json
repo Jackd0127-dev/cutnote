@@ -1,9 +1,9 @@
 {
-  "version": "2.7.1",
-  "date": "21 Dec 2026",
+  "version": "2.8.0",
+  "date": "31 Dec 2026",
   "notes": [
-    "Left and Right move one timeline frame. Hold Shift to move 0.1 seconds.",
-    "Timeline labels show note status and numbered edits from the latest round. Hover for details or click to jump.",
-    "Review edits by round, newest first. Use the eye icon or E to shrink the list into a pill and reopen it."
+    "Filter the Hub by stage: Part filmed, Filmed, Editing, Finished, Scheduled or Posted. It reads the tag on each folder in Finder, so the two always match (Mac only).",
+    "Put stacks inside stacks. Drag one onto another, or use the ⋯ menu.",
+    "A stack can fill itself from a folder, so new projects land in the right place. Find it under ⋯ › Fill from a folder."
   ]
 }

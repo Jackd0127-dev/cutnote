@@ -195,6 +195,22 @@
   /* Stacks: groups made by hand. Wide lime-edged cards above the grid; one opens into its own view with a way back */
   #hub .hb-view { max-width: 1400px; margin: 0 auto; transition: opacity .2s ease, transform .32s cubic-bezier(.22,1,.36,1); }
   #hub .hb-ghost { position: fixed; z-index: 1; overflow: hidden; pointer-events: none; }
+  /* stage filter: one chip per stage with how many videos are at it, in the colour of its Finder tag */
+  #hub .hb-stages { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 22px; }
+  #hub .hb-stages[hidden] { display: none; }
+  .hb-st { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: var(--panel); color: var(--dim); box-shadow: 0 0 0 1px var(--line);
+    font: 650 12.5px -apple-system, system-ui, sans-serif; cursor: pointer; transition: background .15s, color .15s, box-shadow .15s; }
+  .hb-st:hover { color: var(--ink); box-shadow: 0 0 0 1px var(--line-2); }
+  .hb-st:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .hb-st.on { background: var(--ink); color: var(--panel); box-shadow: none; }
+  .hb-st b { font-weight: 600; opacity: .65; font-variant-numeric: tabular-nums; }
+  .hb-st:disabled { opacity: .45; cursor: default; }
+  .hb-dot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--faint); }
+  .hb-dot[data-st="Part filmed"] { background: #ff9500; } .hb-dot[data-st="Filmed"] { background: #ffcc00; } .hb-dot[data-st="Editing"] { background: #af52de; }
+  .hb-dot[data-st="Finished"] { background: #34c759; } .hb-dot[data-st="Scheduled"] { background: #ff3b30; } .hb-dot[data-st="Posted"] { background: #007aff; }
+  .hb-dot.none { background: none; box-shadow: inset 0 0 0 1.5px var(--faint); }
+  .hb-stg { display: inline-flex; align-items: center; gap: 5px; color: var(--ink); font-weight: 650; }
+  .hb-stack.dragging { opacity: .45; }
   #hub .hb-sec { display: flex; align-items: baseline; gap: 8px; margin: 0 0 12px; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
   #hub .hb-sec span { font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--faint); }
   #hub .hb-stacks { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 16px; margin-bottom: 30px; }
@@ -380,12 +396,13 @@
     </div>
     <div class="hb-main"><div class="hb-view" data-view><div class="hb-head"><div class="hb-hl"><div data-back></div><div class="ttl" data-ttl><h2>Projects</h2></div><p><span data-sub>Loading…</span> · <a href="#" data-a="tour" style="color:inherit;text-underline-offset:3px">Take the tour</a></p></div>
       <div class="hb-sort" role="tablist" aria-label="Sort"><i class="hb-pill still" aria-hidden="true"></i><button type="button" role="tab" data-sort="opened">Recent</button><button type="button" role="tab" data-sort="changed">Last edited</button><button type="button" role="tab" data-sort="name">Name</button></div></div>
+      <div class="hb-stages" data-stages role="group" aria-label="Filter by stage" hidden></div>
       <div data-stacks><div class="hb-sec" data-ssec hidden>Stacks<span></span></div><div class="hb-stacks" data-sgrid hidden></div></div><div data-psec></div>
       <div class="hb-grid" data-grid></div></div></div>
   </section>`);
   brandMenu($("#hub [data-hbrand]"));
   const hub = $("#hub"), grid = hub.querySelector("[data-grid]"), view = hub.querySelector("[data-view]");
-  const H = (window.CutnoteHub = { data: null, q: "", stack: null, sort: (() => { try { return localStorage.getItem("cutnote:hubsort") || "opened"; } catch { return "opened"; } })() });
+  const H = (window.CutnoteHub = { data: null, q: "", stage: "", stack: null, sort: (() => { try { return localStorage.getItem("cutnote:hubsort") || "opened"; } catch { return "opened"; } })() });
   const sortEl = hub.querySelector(".hb-sort"), pillEl = sortEl.querySelector(".hb-pill");
   const mo = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   const EASE = "cubic-bezier(.22,1,.36,1)";
@@ -440,6 +457,13 @@
   // "in Other Videos" style: the folder it sits in, full path on hover
   const where = path => { const parts = path.split(/[\\/]/).filter(Boolean); return parts.length > 1 ? "in " + parts[parts.length - 2] : path; };
   const stackOf = id => ((H.data && H.data.stacks) || []).find(k => k.id === id);
+  const kidsOf = id => ((H.data && H.data.stacks) || []).filter(k => (k.parent || null) === (id || null));
+  // a stack and every stack inside it, and all the projects in them
+  const deep = k => { const out = [k]; for (let i = 0; i < out.length; i++) out.push(...kidsOf(out[i].id).filter(x => !out.includes(x))); return out; };
+  const deepIds = k => deep(k).flatMap(x => x.ids);
+  const trail = k => { const out = []; for (let x = k; x && !out.includes(x); x = stackOf(x.parent)) out.unshift(x); return out.map(x => x.name).join(" › "); };
+  const upId = () => { const k = H.stack && stackOf(H.stack); return (k && k.parent) || null; };
+  const NOSTAGE = "none";
   const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
   const thumb = p => `/api/hub/thumb?id=${p.id}&v=${encodeURIComponent(p.changed || "")}`;
   const initial = p => esc((p.name.match(/[A-Za-z0-9]/) || ["•"])[0].toUpperCase());
@@ -492,17 +516,25 @@
     if (H.stack && !stackOf(H.stack)) H.stack = null;   // it was deleted
     const K = H.stack && stackOf(H.stack);
     const q = H.q.toLowerCase();
-    // the top level shows stacks plus the projects outside them; a search there looks inside stacks too
-    let ps = d.projects.filter(p => K ? p.stack === K.id : (q || !p.stack)).filter(p => !q || (p.name + " " + p.path).toLowerCase().includes(q));
+    // each level shows its stacks plus the projects loose in it; a search or a stage filter looks inside every stack below it
+    const inK = K && new Set(deepIds(K)), scope = (K ? d.projects.filter(p => inK.has(p.id)) : d.projects).filter(p => !q || (p.name + " " + p.path).toLowerCase().includes(q));
+    const staged = d.projects.some(p => p.stage); if (!staged) H.stage = "";
+    const flat = !!(q || H.stage);
+    let ps = flat ? scope.filter(p => !H.stage || (p.stage || NOSTAGE) === H.stage) : scope.filter(p => (p.stack || null) === (K ? K.id : null));
+    const stEl = hub.querySelector("[data-stages]"); stEl.hidden = !staged;
+    const nAt = s => scope.filter(p => (p.stage || NOSTAGE) === s).length;
+    const chip = (s, label, n) => ["st:" + s, `<button type="button" class="hb-st${H.stage === s ? " on" : ""}" data-a="stage" data-st="${esc(s)}" aria-pressed="${H.stage === s}"${n || !s || H.stage === s ? "" : " disabled"}>${s ? `<i class="hb-dot${s === NOSTAGE ? " none" : ""}" data-st="${esc(s)}"></i>` : ""}${esc(label)}<b>${n}</b></button>`];
+    if (staged) sync(stEl, [chip("", "All", scope.length), ...(d.stages || []).map(s => chip(s, s, nAt(s))), ...(nAt(NOSTAGE) || H.stage === NOSTAGE ? [chip(NOSTAGE, "No stage", nAt(NOSTAGE))] : [])], { flip: false, enter: false });
     const key = p => H.sort === "name" ? p.name.toLowerCase() : (H.sort === "changed" ? p.changed : [p.opened, p.changed].filter(Boolean).sort().pop()) || "";
     ps.sort((a, b) => b.current - a.current || (H.sort === "name" ? key(a).localeCompare(key(b)) : String(key(b)).localeCompare(String(key(a)))));
-    setH(hub.querySelector("[data-back]"), K ? `<button type="button" class="hb-backto" data-a="unstack">${I.back}All projects</button>` : "");
+    setH(hub.querySelector("[data-back]"), K ? `<button type="button" class="hb-backto" data-a="unstack">${I.back}${esc(K.parent && stackOf(K.parent) ? stackOf(K.parent).name : "All projects")}</button>` : "");
     setH(hub.querySelector("[data-ttl]"), K ? `<span class="tag">${I.stack}</span><h2 title="${esc(K.name)}">${esc(K.name)}</h2><button type="button" class="hb-more" data-a="smore" data-s="${esc(K.id)}" aria-label="More for this stack" aria-expanded="false">${I.dots}</button>` : `<h2>Projects</h2>`);
-    hub.querySelector("[data-sub]").textContent = K ? (K.ids.length ? `${plural(K.ids.length, "project")} in this stack` : "Nothing in this stack yet")
+    hub.querySelector("[data-sub]").textContent = K ? (inK.size ? `${plural(inK.size, "project")} in this stack` : "Nothing in this stack yet") + (K.folders && K.folders.length ? ` · fills itself from ${K.folders.map(f => f.split(/[\\/]/).filter(Boolean).pop()).join(", ")}` : "")
       : d.projects.length ? `${plural(d.projects.length, "project")} on this computer` + (d.stacks.length ? ` · ${plural(d.stacks.length, "stack")}` : "") : "No projects yet";
-    const ks = K ? [] : d.stacks.filter(k => !q || k.name.toLowerCase().includes(q));
+    const ks = H.stage ? [] : q ? (K ? deep(K).slice(1) : d.stacks).filter(k => k.name.toLowerCase().includes(q)) : kidsOf(K && K.id);
+    ks.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     const fan = k => {
-      const ids = k.ids.map(proj).filter(p => p && p.exists).slice(0, 3);
+      const ids = deepIds(k).map(proj).filter(p => p && p.exists).slice(0, 3);
       if (!ids.length) return `<span class="hb-fan"><i class="none">${I.stack}</i></span>`;
       const pics = ids.map(p => `<i><img alt="" loading="lazy" src="${thumb(p)}" onerror="this.remove()"></i>`);
       while (pics.length < 3) pics.unshift(`<i></i>`);   // the front tile is always a real picture
@@ -511,17 +543,18 @@
     const ssec = hub.querySelector("[data-ssec]"), sgrid = hub.querySelector("[data-sgrid]");
     ssec.hidden = sgrid.hidden = !ks.length; ssec.querySelector("span").textContent = ks.length;
     sync(sgrid, ks.map(k => ["s:" + k.id,
-      `<div class="hb-stack" data-s="${esc(k.id)}" role="button" tabindex="0" aria-label="Open the stack ${esc(k.name)}">${fan(k)}
-        <span class="tx"><b title="${esc(k.name)}">${esc(k.name)}</b><small>${k.ids.length ? plural(k.ids.length, "project") : "Empty: drag projects onto it"}</small><em>Open stack${I.back}</em></span>
+      `<div class="hb-stack" data-s="${esc(k.id)}" role="button" tabindex="0" draggable="true" aria-label="Open the stack ${esc(k.name)}">${fan(k)}
+        <span class="tx"><b title="${esc(k.name)}">${esc(k.name)}</b><small>${deepIds(k).length ? plural(deepIds(k).length, "project") + (kidsOf(k.id).length ? ` · ${plural(kidsOf(k.id).length, "stack")}` : "") : "Empty: drag projects onto it"}</small><em>Open stack${I.back}</em></span>
         <button type="button" class="hb-more" data-a="smore" data-s="${esc(k.id)}" aria-label="More for ${esc(k.name)}" aria-expanded="false">${I.dots}</button></div>`]), how);
-    setH(hub.querySelector("[data-psec]"), ks.length && !K ? `<div class="hb-sec">Projects<span>${ps.length}</span></div>` : "");
+    setH(hub.querySelector("[data-psec]"), ks.length && ps.length ? `<div class="hb-sec">Projects<span>${ps.length}</span></div>` : "");
     const card = p => {
       const meta = [];
       if (p.open) meta.push(`<span class="open">${p.open} open note${p.open === 1 ? "" : "s"}</span>`);
       if (p.versions) meta.push(`<span>${p.versions} version${p.versions === 1 ? "" : "s"}</span>`);
       else if (p.videos != null) meta.push(`<span>${p.videos ? `${p.videos} video${p.videos === 1 ? "" : "s"}` : "No footage yet"}</span>`);
       if (p.changed) meta.push(`<span>Edited ${ago(p.changed)}</span>`);
-      if (!K && p.stack && stackOf(p.stack)) meta.unshift(`<span class="hb-chip" title="In the stack ${esc(stackOf(p.stack).name)}">${esc(stackOf(p.stack).name)}</span>`);
+      if (p.stage) meta.unshift(`<span class="hb-stg"><i class="hb-dot" data-st="${esc(p.stage)}"></i>${esc(p.stage)}</span>`);
+      if (flat && p.stack && p.stack !== H.stack && stackOf(p.stack)) meta.unshift(`<span class="hb-chip" title="In ${esc(trail(stackOf(p.stack)))}">${esc(stackOf(p.stack).name)}</span>`);
       return `<div class="hb-card${p.current ? " cur" : ""}${p.exists ? "" : " missing"}" data-id="${p.id}" role="button" tabindex="0" draggable="true" aria-label="Open ${esc(p.name)}">
         <div class="hb-pic"><span class="ph">${initial(p)}</span>${p.exists ? `<img alt="" loading="lazy" src="${thumb(p)}" onerror="this.remove()">` : ""}
           ${p.current ? `<span class="hb-badge cur">Open now</span>` : p.exists ? "" : `<span class="hb-badge miss">Folder missing</span>`}
@@ -531,8 +564,8 @@
         <div class="hb-body"><div class="hb-name" data-name title="${esc(p.name)}">${esc(p.name)}</div><div class="hb-meta">${meta.join("<span>·</span>")}</div><div class="hb-path" title="${esc(p.path)}">${esc(where(p.path))}</div></div></div>`;
     };
     const items = ps.map(p => [p.id, card(p)]);
-    if (!q) items.unshift(K ? ["addto", `<button type="button" class="hb-new" data-a="addto"><i>${I.plus}</i>Add projects</button>`] : ["new", `<button type="button" class="hb-new" data-a="new"><i>${I.plus}</i>New project</button>`]);
-    if (q && !ps.length && !ks.length) items.push(["empty", `<div class="hb-empty" style="grid-column:1/-1">No projects match "${esc(H.q)}"</div>`]);
+    if (!flat) items.unshift(K ? ["addto", `<button type="button" class="hb-new" data-a="addto"><i>${I.plus}</i>Add projects</button>`] : ["new", `<button type="button" class="hb-new" data-a="new"><i>${I.plus}</i>New project</button>`]);
+    if (flat && !ps.length && !ks.length) items.push(["empty", `<div class="hb-empty" style="grid-column:1/-1">${H.stage ? `Nothing ${H.stage === NOSTAGE ? "without a stage" : `at ${esc(H.stage)}`}${H.q ? ` matches "${esc(H.q)}"` : " here"}` : `No projects match "${esc(H.q)}"`}</div>`]);
     sync(grid, items, how);
   }
   hub.querySelector("[data-q]").addEventListener("input", e => { H.q = e.target.value.trim(); paint(); });
@@ -547,7 +580,8 @@
     if (a && a.dataset.a === "new") return newProject();
     if (a && a.dataset.a === "roots") return roots();
     if (a && a.dataset.a === "newstack") return newStack();
-    if (a && a.dataset.a === "unstack") return go(null);
+    if (a && a.dataset.a === "unstack") return go(upId());
+    if (a && a.dataset.a === "stage") { H.stage = a.dataset.st === H.stage ? "" : a.dataset.st; paint({ flip: false }); hub.querySelector(".hb-main").scrollTop = 0; return; }
     if (a && a.dataset.a === "addto") return addTo(stackOf(H.stack));
     if (a && a.dataset.a === "smore") { e.stopPropagation(); return stackMenu(a, stackOf(a.dataset.s)); }
     const sc = e.target.closest(".hb-stack"); if (sc) return go(sc.dataset.s);
@@ -564,7 +598,7 @@
   // painted underneath and slides in from the other side, so there is never an empty frame between them
   function go(sid) {
     if ((sid || null) === H.stack) return;
-    const dir = sid ? -1 : 1, main = hub.querySelector(".hb-main");
+    const dir = sid && sid !== upId() ? -1 : 1, main = hub.querySelector(".hb-main");
     hub.querySelectorAll(".hb-ghost").forEach(g => g.remove());
     if (!mo()) {
       const mr = main.getBoundingClientRect(), vr = view.getBoundingClientRect();
@@ -576,23 +610,36 @@
       wrap.appendChild(g); hub.appendChild(wrap);
       g.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: `translateX(${dir * 28}px)` }], { duration: 170, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" }).finished.then(() => wrap.remove(), () => wrap.remove());
     }
-    H.stack = sid || null; H.q = ""; hub.querySelector("[data-q]").value = ""; paint({ flip: false, enter: false });
+    H.stack = sid || null; H.q = ""; H.stage = ""; hub.querySelector("[data-q]").value = ""; paint({ flip: false, enter: false });
     main.scrollTop = 0;
     if (!mo()) view.animate([{ opacity: 0, transform: `translateX(${-dir * 28}px)` }, { opacity: 1, transform: "none" }], { duration: 420, delay: 100, easing: EASE, fill: "backwards" });
-    const f = hub.querySelector(sid ? ".hb-backto" : `.hb-stack[data-s="${CSS.escape(H.leftFrom || "")}"]`); if (f) f.focus({ preventScroll: !!sid });
+    const f = hub.querySelector(`.hb-stack[data-s="${CSS.escape(H.leftFrom || "")}"]`) || (sid && hub.querySelector(".hb-backto")); if (f) f.focus({ preventScroll: !!sid });
     H.leftFrom = sid;
   }
   H.openStack = go;
-  // drag a project card onto a stack to put it in
-  let dragId = null;
-  hub.addEventListener("dragstart", e => { const c = e.target.closest && e.target.closest(".hb-card"); if (!c) return; if (c.querySelector("[contenteditable=true]")) { e.preventDefault(); return; } dragId = c.dataset.id; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/x-cutnote-project", dragId); c.classList.add("dragging"); });
-  hub.addEventListener("dragend", () => { dragId = null; hub.querySelectorAll(".dragging, .drop").forEach(x => x.classList.remove("dragging", "drop")); });
-  hub.addEventListener("dragover", e => { const s = dragId && e.target.closest(".hb-stack"); hub.querySelectorAll(".hb-stack.drop").forEach(x => x !== s && x.classList.remove("drop")); if (!s) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; s.classList.add("drop"); });
-  hub.addEventListener("drop", e => { const s = dragId && e.target.closest(".hb-stack"); if (!s) return; e.preventDefault(); moveTo(proj(dragId), stackOf(s.dataset.s)); });
+  // drag a project card or another stack onto a stack to put it in
+  let dragId = null, dragStack = null;
+  const dropAt = e => { const s = (dragId || dragStack) && e.target.closest(".hb-stack"); return s && !(dragStack && deep(stackOf(dragStack)).some(k => k.id === s.dataset.s)) ? s : null; };
+  hub.addEventListener("dragstart", e => { const sk = e.target.closest && e.target.closest(".hb-stack"); if (sk) { dragStack = sk.dataset.s; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/x-cutnote-stack", dragStack); sk.classList.add("dragging"); return; } const c = e.target.closest && e.target.closest(".hb-card"); if (!c) return; if (c.querySelector("[contenteditable=true]")) { e.preventDefault(); return; } dragId = c.dataset.id; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/x-cutnote-project", dragId); c.classList.add("dragging"); });
+  hub.addEventListener("dragend", () => { dragId = dragStack = null; hub.querySelectorAll(".dragging, .drop").forEach(x => x.classList.remove("dragging", "drop")); });
+  hub.addEventListener("dragover", e => { const s = dropAt(e); hub.querySelectorAll(".hb-stack.drop").forEach(x => x !== s && x.classList.remove("drop")); if (!s) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; s.classList.add("drop"); });
+  hub.addEventListener("drop", e => { const s = dropAt(e); if (!s) return; e.preventDefault(); if (dragStack) return moveStack(stackOf(dragStack), stackOf(s.dataset.s)); moveTo(proj(dragId), stackOf(s.dataset.s)); });
   async function moveTo(p, k) {
     if (!p) return;
     try { await api({ action: "stack", id: p.id, stack: k ? k.id : "" }); say(k ? `"${p.name}" is in ${k.name} now` : `"${p.name}" is back in All projects`); await load(true); } catch (e) { say(e.message); }
   }
+  async function moveStack(k, to) {
+    if (!k) return;
+    try { await api({ action: "stackMove", stack: k.id, parent: to ? to.id : "" }); say(to ? `"${k.name}" is inside ${to.name} now` : `"${k.name}" is back at the top`); await load(true); } catch (e) { say(e.message); }
+  }
+  async function follow(k) {
+    const path = await pick("roots"); if (!path) return;
+    try { await api({ action: "stackFollow", stack: k.id, path }); say(`"${k.name}" fills itself from that folder now`); await load(true); } catch (e) { say(e.message); }
+  }
+  // stages are read from the folders, so look again whenever the person comes back to this window
+  let lookedAt = 0;
+  const lookAgain = () => { if (document.hidden || !document.body.classList.contains("hub-on") || Date.now() - lookedAt < 3000) return; lookedAt = Date.now(); load(); };
+  window.addEventListener("focus", lookAgain); document.addEventListener("visibilitychange", lookAgain);
   const proj = id => H.data.projects.find(p => p.id === id);
 
   async function open(p) {
@@ -648,11 +695,16 @@
   }
   function stackMenu(btn, k) {
     if (!k) return;
-    popMenu(btn, `${H.stack === k.id ? "" : `<button data-m="open">${I.open}Open</button>`}<button data-m="add">${I.plus}Add projects…</button><button data-m="rename">${I.pen}Rename</button><hr>
+    popMenu(btn, `${H.stack === k.id ? "" : `<button data-m="open">${I.open}Open</button>`}<button data-m="add">${I.plus}Add projects…</button><button data-m="rename">${I.pen}Rename</button><button data-m="move">${I.stack}Move into a stack…</button>${k.parent ? `<button data-m="top">${I.back}Take out of ${esc((stackOf(k.parent) || {}).name)}</button>` : ""}<hr>
+      <button data-m="follow">${I.folder}Fill from a folder…</button>${(k.folders || []).map((f, i) => `<button data-m="un:${i}" title="${esc(f)}">${I.minus}Stop filling from ${esc(f.split(/[\\/]/).filter(Boolean).pop())}</button>`).join("")}<hr>
       <button data-m="del" class="danger">${I.trash}Delete stack…</button>`, m => {
       if (m === "open") go(k.id);
       else if (m === "add") addTo(k);
       else if (m === "rename") renameStack(k);
+      else if (m === "move") pickStack(null, k);
+      else if (m === "top") moveStack(k, null);
+      else if (m === "follow") follow(k);
+      else if (m.startsWith("un:")) api({ action: "stackUnfollow", stack: k.id, path: k.folders[+m.slice(3)] }).then(() => load(true)).catch(e => say(e.message));
       else if (m === "del") delStack(k);
     });
   }
@@ -745,13 +797,13 @@
         const name = nameIn.value.replace(/\s+/g, " ").trim();
         if (!name) { err.textContent = "Give it a name"; nameIn.focus(); if (!mo()) card.animate([{ transform: "translateX(-5px)" }, { transform: "translateX(5px)" }, { transform: "none" }], { duration: 260, easing: "ease-out" }); return; }
         busy = true; goBtn.disabled = true; goBtn.textContent = "Creating…"; err.textContent = "";
-        try { const r = await api({ action: "stackCreate", name, ids: [...sel] }); d.close(); say(`Made the stack "${name}"`); await load(); if (!first) go(r.id); }
+        try { const r = await api({ action: "stackCreate", name, ids: [...sel], parent: H.stack || "" }); d.close(); say(`Made the stack "${name}"`); await load(); if (!first) go(r.id); }
         catch (e) { busy = false; goBtn.disabled = false; update(); err.textContent = e.message; }
         return;
       }
       busy = true; goBtn.disabled = true; goBtn.textContent = "Saving…";
       try {
-        for (const p of H.data.projects) {
+        for (const p of all) {   // the list the sheet showed: one that turned up since isn't "unticked"
           if (sel.has(p.id) && p.stack !== k.id) await api({ action: "stack", id: p.id, stack: k.id });
           else if (!sel.has(p.id) && p.stack === k.id) await api({ action: "stack", id: p.id, stack: "" });
         }
@@ -765,16 +817,18 @@
   const newStack = first => stackSheet(null, first);
   const addTo = k => { if (k) stackSheet(k); };
   // one project into a stack: every stack as a row with its top picture, the one it's in marked
-  function pickStack(p) {
-    const ks = H.data.stacks || [];
-    const face = k => { const f = k.ids.map(proj).find(x => x && x.exists); return f ? `<span class="ns-th stk"><img alt="" loading="lazy" src="${thumb(f)}" onerror="this.remove()"><em>${I.stack}</em></span>` : `<span class="ns-th lime">${I.stack}</span>`; };
-    const d = modal(`<div class="hb-hd"><i>${I.stack}</i><div><h3>${p.stack ? "Move to another stack" : "Add to a stack"}</h3><p>“${esc(p.name)}”. Only the Hub changes: the folder stays where it is.</p></div></div>
-      <div class="ns-list ns-one" role="listbox" aria-label="Stacks">${ks.map(k => `<div class="ns-row" role="option" tabindex="-1" data-k="${esc(k.id)}" aria-selected="${p.stack === k.id}">${face(k)}
-          <span class="ns-tx"><b title="${esc(k.name)}">${esc(k.name)}</b><small>${k.ids.length ? plural(k.ids.length, "project") : "Empty"}</small></span>${p.stack === k.id ? `<span class="ns-chip on"><span>Here now</span></span>` : `<span class="ns-go-ic">${I.back}</span>`}</div>`).join("")}
-        <div class="ns-row" role="option" tabindex="-1" data-k="" aria-selected="false"><span class="ns-th add">${I.plus}</span><span class="ns-tx"><b>New stack…</b><small>Name it and put this project in it</small></span><span class="ns-go-ic">${I.back}</span></div></div>
+  // (or, given a stack instead of a project, a stack into a stack)
+  function pickStack(p, sk) {
+    const no = sk ? deep(sk) : [], here = sk ? sk.parent : p.stack, nm = (sk || p).name;
+    const ks = (H.data.stacks || []).filter(k => !no.includes(k)).sort((a, b) => trail(a).localeCompare(trail(b), undefined, { numeric: true }));
+    const face = k => { const f = deepIds(k).map(proj).find(x => x && x.exists); return f ? `<span class="ns-th stk"><img alt="" loading="lazy" src="${thumb(f)}" onerror="this.remove()"><em>${I.stack}</em></span>` : `<span class="ns-th lime">${I.stack}</span>`; };
+    const d = modal(`<div class="hb-hd"><i>${I.stack}</i><div><h3>${sk ? "Move into a stack" : here ? "Move to another stack" : "Add to a stack"}</h3><p>“${esc(nm)}”. Only the Hub changes: folders stay where they are.</p></div></div>
+      <div class="ns-list ns-one" role="listbox" aria-label="Stacks">${ks.map(k => `<div class="ns-row" role="option" tabindex="-1" data-k="${esc(k.id)}" aria-selected="${here === k.id}">${face(k)}
+          <span class="ns-tx"><b title="${esc(k.name)}">${esc(k.name)}</b><small>${k.parent && stackOf(k.parent) ? `in ${esc(trail(stackOf(k.parent)))} · ` : ""}${deepIds(k).length ? plural(deepIds(k).length, "project") : "Empty"}</small></span>${here === k.id ? `<span class="ns-chip on"><span>Here now</span></span>` : `<span class="ns-go-ic">${I.back}</span>`}</div>`).join("")}
+        ${sk ? "" : `<div class="ns-row" role="option" tabindex="-1" data-k="" aria-selected="false"><span class="ns-th add">${I.plus}</span><span class="ns-tx"><b>New stack…</b><small>Name it and put this project in it</small></span><span class="ns-go-ic">${I.back}</span></div>`}</div>
       <div class="hb-acts"><button type="button" class="hb-btn ghost" data-x>Cancel</button></div>`, "ns one");
     const list = d.el.querySelector(".ns-list");
-    const pick = b => { d.close(); b.dataset.k ? moveTo(p, stackOf(b.dataset.k)) : newStack(p); };
+    const pick = b => { d.close(); if (sk) return moveStack(sk, stackOf(b.dataset.k)); b.dataset.k ? moveTo(p, stackOf(b.dataset.k)) : newStack(p); };
     const R = rover(list, { enter: pick, space: pick });
     list.addEventListener("click", e => { const b = e.target.closest(".ns-row"); if (b) pick(b); });
     d.el.querySelector("[data-x]").onclick = d.close;
@@ -791,10 +845,10 @@
     d.el.querySelector("[data-x]").onclick = d.close; d.el.querySelector("[data-go]").onclick = save;
   }
   function delStack(k) {
-    const d = modal(`<h3>Delete the stack "${esc(k.name)}"?</h3><p>${k.ids.length ? `Its ${plural(k.ids.length, "project")} go back to All projects.` : "It's empty."} No projects or folders are deleted.</p>
+    const d = modal(`<h3>Delete the stack "${esc(k.name)}"?</h3><p>${k.ids.length ? `Its ${plural(k.ids.length, "project")} ${k.parent && stackOf(k.parent) ? "leave this stack" : "go back to All projects"}.` : "It's empty."}${kidsOf(k.id).length ? " The stacks inside it move up one level." : ""} No projects or folders are deleted.</p>
       <div class="hb-acts"><button type="button" class="hb-btn ghost" data-x>Cancel</button><button type="button" class="hb-btn danger" data-go>${I.trash}Delete stack</button></div>`);
     d.el.querySelector("[data-x]").onclick = d.close;
-    d.el.querySelector("[data-go]").onclick = async () => { try { await api({ action: "stackDelete", stack: k.id }); d.close(); say(`Deleted the stack. Its projects are in All projects.`); await load(true); if (H.stack === k.id) go(null); } catch (e) { say(e.message); } };
+    d.el.querySelector("[data-go]").onclick = async () => { try { await api({ action: "stackDelete", stack: k.id }); d.close(); say("Deleted the stack. Its projects are still in the Hub."); if (H.stack === k.id) go(upId()); await load(true); } catch (e) { say(e.message); } };
   }
   document.addEventListener("pointerdown", e => { if (menuEl && !menuEl.contains(e.target) && !e.target.closest(".hb-more")) closeMenu(); });
   function rename(p) {
@@ -1022,7 +1076,8 @@
     { el: () => { const c = firstCard(); return c && c.querySelector(".hb-more"); }, pad: 6, k: "More", t: "Rename, find or tidy up", p: "Rename it (only the name here changes, never the folder), show it in your file manager, take it off the list or move it to the Trash." },
     { el: () => hub.querySelector('.hb-top [data-a="new"]'), pad: 6, k: "New project", t: "Start a new video", p: "Name it and drop in your footage. Cutnote makes the folder, copies the footage in and opens it." },
     { el: () => hub.querySelector('[data-a="roots"]'), pad: 6, k: "Folders", t: "Projects find their own way here", p: "Point the Hub at the folders you keep videos in and new projects show up by themselves, including ones your AI assistant makes." },
-    { el: () => hub.querySelector('[data-a="newstack"]'), pad: 6, k: "Stacks", t: "Group projects into stacks", p: "Make a stack for a series or a client and drag projects onto it. Click a stack to open it; <b>All projects</b> takes you back. Folders on disk never move." },
+    { el: () => hub.querySelector('[data-a="newstack"]'), pad: 6, k: "Stacks", t: "Group projects into stacks", p: "Make a stack for a series or a client and drag projects onto it, or let it fill itself from a folder. Stacks can go inside stacks. Folders on disk never move." },
+    { el: () => { const s = hub.querySelector("[data-stages]"); return s && !s.hidden ? s : sortEl; }, pad: 6, k: "Stages", t: "See what's where", p: "On a Mac, tag a video's folder in Finder (Part filmed, Filmed, Editing, Finished, Scheduled or Posted) and filter by it here." },
     { el: () => { const q = hub.querySelector(".hb-search"); return q && q.offsetWidth ? q : sortEl; }, pad: 6, k: "Search", t: "Find anything fast", p: "Search by name or folder, and sort by recent, last edited or name. <kbd>⌘F</kbd> jumps here." },
     { el: () => hub.querySelector("[data-hbrand] .brandBtn"), pad: 6, k: "Back to editing", t: "Getting back to the editor", p: "Hover <b>Cutnote Hub</b> at the top left and pick <b>Cutnote Editor</b>, or press <kbd>Esc</kbd>. It's the same menu in both places.", next: "Got it", lime: true },
   ];
@@ -1176,7 +1231,7 @@
     if (!document.body.classList.contains("hub-on")) return;
     if (document.querySelector(".hb-modal:not(.out)")) return;   // a sheet is open: it has the keys
     if (e.key === "Escape" && menuEl) { e.preventDefault(); closeMenu(); return; }
-    if (e.key === "Escape" && !menuEl && !(e.target.closest && e.target.closest("[contenteditable=true]"))) { e.preventDefault(); if (H.stack) go(null); else H.show(false); }
+    if (e.key === "Escape" && !menuEl && !(e.target.closest && e.target.closest("[contenteditable=true]"))) { e.preventDefault(); if (H.stage) { H.stage = ""; paint(); } else if (H.stack) go(upId()); else H.show(false); }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") { e.preventDefault(); hub.querySelector("[data-q]").focus(); }
   }, true);
   addEventListener("hashchange", () => H.show(location.hash === "#hub"));
