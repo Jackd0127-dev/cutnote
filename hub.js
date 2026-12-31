@@ -438,7 +438,7 @@
       <button type="button" class="hb-btn primary" data-a="new" aria-label="New project" title="Make a new project">${I.plus}<span class="lbl2">New project</span></button>
     </div>
     <div class="hb-main"><div class="hb-view" data-view><div class="hb-head"><div class="hb-hl"><div data-back></div><div class="ttl" data-ttl><h2>Projects</h2></div><p><span data-sub>Loading…</span> · <a href="#" data-a="tour" style="color:inherit;text-underline-offset:3px">Take the tour</a></p></div>
-      <div class="hb-sort" role="tablist" aria-label="Sort"><i class="hb-pill still" aria-hidden="true"></i><button type="button" role="tab" data-sort="opened">Recent</button><button type="button" role="tab" data-sort="changed">Last edited</button><button type="button" role="tab" data-sort="name">Name</button></div></div>
+      <div class="hb-sort" role="tablist" aria-label="Sort"><i class="hb-pill still" aria-hidden="true"></i><button type="button" role="tab" data-sort="opened" title="The ones you opened last come first">Recent</button><button type="button" role="tab" data-sort="changed" title="The ones you edited last come first">Last edited</button><button type="button" role="tab" data-sort="made" title="Newest videos first. Opening or editing one never moves it">Newest</button><button type="button" role="tab" data-sort="name" title="A to Z. Opening one never moves it">Name</button></div></div>
       <div class="hb-stw"><i class="hb-stpill still" aria-hidden="true"></i><div class="hb-stages" data-stages role="group" aria-label="Filter by stage" hidden></div></div>
       <div data-stacks><div class="hb-sec" data-ssec hidden>Stacks<span></span></div><div class="hb-stacks" data-sgrid hidden></div></div><div data-psec></div>
       <div class="hb-grid" data-grid></div></div></div>
@@ -668,7 +668,7 @@
     const q = H.q.toLowerCase();
     // each level shows its stacks plus the projects loose in it; a search or a stage filter looks inside every stack below it
     const inK = K && new Set(deepIds(K)), scope = (K ? d.projects.filter(p => inK.has(p.id)) : d.projects).filter(p => !q || (p.name + " " + p.path).toLowerCase().includes(q));
-    const staged = d.projects.some(p => p.stage); if (!staged) H.stage = "";
+    const staged = H.staged = H.staged || d.projects.some(p => p.stage); if (!staged) H.stage = "";   // once stages are in use, clearing the last one keeps the dropdown
     const flat = !!(q || H.stage);
     let ps = flat ? scope.filter(p => !H.stage || (p.stage || NOSTAGE) === H.stage) : scope.filter(p => (p.stack || null) === (K ? K.id : null));
     const stEl = hub.querySelector("[data-stages]"); stEl.hidden = !staged;
@@ -676,8 +676,10 @@
     const chip = (s, label, n) => ["st:" + s, `<button type="button" class="hb-st${H.stage === s ? " on" : ""}" data-a="stage" data-st="${esc(s)}" aria-pressed="${H.stage === s}"${n || !s || H.stage === s ? "" : " disabled"}>${s ? `<i class="hb-dot${s === NOSTAGE ? " none" : ""}" data-st="${esc(s)}"></i>` : ""}${esc(label)}<b data-n="${n}">${n}</b></button>`];
     if (staged) sync(stEl, [chip("", "All", scope.length), ...(d.stages || []).map(s => chip(s, s, nAt(s))), ...(nAt(NOSTAGE) || H.stage === NOSTAGE ? [chip(NOSTAGE, "No stage", nAt(NOSTAGE))] : [])], { flip: false, enter: false });
     if (staged) { stPill(!vis); runCounts(vis); }
-    const key = p => H.sort === "name" ? p.name.toLowerCase() : (H.sort === "changed" ? p.changed : [p.opened, p.changed].filter(Boolean).sort().pop()) || "";
-    ps.sort((a, b) => b.current - a.current || (H.sort === "name" ? key(a).localeCompare(key(b)) : String(key(b)).localeCompare(String(key(a)))));
+    const key = p => (H.sort === "changed" ? p.changed : H.sort === "made" ? p.made : [p.opened, p.changed].filter(Boolean).sort().pop()) || "";
+    // Newest goes by the day the folder was made, so it only changes when there's a new video. Only Recent puts the open one first
+    const byName = (a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.id.localeCompare(b.id);
+    ps.sort((a, b) => (H.sort === "opened" ? b.current - a.current : 0) || (H.sort === "name" ? 0 : String(key(b)).localeCompare(String(key(a)))) || byName(a, b));
     setH(hub.querySelector("[data-back]"), K ? `<button type="button" class="hb-backto" data-a="unstack">${I.back}${esc(K.parent && stackOf(K.parent) ? stackOf(K.parent).name : "All projects")}</button>` : "");
     setH(hub.querySelector("[data-ttl]"), K ? `<span class="tag">${I.stack}</span><h2 title="${esc(K.name)}">${esc(K.name)}</h2><button type="button" class="hb-more" data-a="smore" data-s="${esc(K.id)}" aria-label="More for this stack" aria-expanded="false">${I.dots}</button>` : `<h2>Projects</h2>`);
     hub.querySelector("[data-sub]").textContent = K ? (inK.size ? `${plural(inK.size, "project")} in this stack` : "Nothing in this stack yet") + (K.folders && K.folders.length ? ` · fills itself from ${K.folders.map(f => f.split(/[\\/]/).filter(Boolean).pop()).join(", ")}` : "")
@@ -923,16 +925,16 @@
   const canStage = () => H.data.platform === "darwin";
   function stageMenu(btn, p) {
     if (!p) return;
-    popMenu(btn, (H.data.stages || []).map(s => `<button data-m="${esc(s)}" role="menuitemradio" aria-checked="${p.stage === s}"><i class="hb-dot" data-st="${esc(s)}"></i>${esc(s)}${p.stage === s ? I.check : ""}</button>`).join(""), s => setStage(p.id, s), true);
+    popMenu(btn, (H.data.stages || []).map(s => `<button data-m="${esc(s)}" role="menuitemradio" aria-checked="${p.stage === s}"><i class="hb-dot" data-st="${esc(s)}"></i>${esc(s)}${p.stage === s ? I.check : ""}</button>`).join("") + `<hr><button data-m="${NOSTAGE}" role="menuitemradio" aria-checked="${!p.stage}"><i class="hb-dot none" data-st="${NOSTAGE}"></i>No stage${p.stage ? "" : I.check}</button>`, s => setStage(p.id, s === NOSTAGE ? null : s), true);
   }
   const stageLine = new Map();   // project id -> its last save and the stage its folder really has: picks are saved in the order they were made
-  function setStage(id, s) {
-    const p = proj(id); if (!p || p.stage === s) return;
+  function setStage(id, s) {   // null: no stage, which takes the tag off
+    const p = proj(id); if (!p || (p.stage || null) === s) return;
     const line = stageLine.get(id) || { real: p.stage, last: Promise.resolve() }; stageLine.set(id, line);
     p.stage = s; saving.set(id, s); paint({ exit: true });
     line.last = line.last.then(async () => {
       if (saving.get(id) !== s) return;   // another stage was picked while this one waited its turn
-      try { await api({ action: "stage", id, stage: s }); line.real = s; if (saving.get(id) === s) await load(true); }
+      try { await api({ action: "stage", id, stage: s || "" }); line.real = s; if (saving.get(id) === s) await load(true); }
       catch (e) { if (saving.get(id) === s) { saving.delete(id); const q = proj(id); if (q) q.stage = line.real; paint({ exit: true }); } say(e.message); }
       if (saving.get(id) === s) { saving.delete(id); stageLine.delete(id); }
     });
@@ -1347,7 +1349,7 @@
     { el: () => hub.querySelector('[data-a="roots"]'), pad: 6, k: "Folders", t: "Projects find their own way here", p: "Point the Hub at the folders you keep videos in and new projects show up by themselves, including ones your AI assistant makes." },
     { el: () => hub.querySelector('[data-a="newstack"]'), pad: 6, k: "Stacks", t: "Group projects into stacks", p: "Make a stack for a series or a client and drag projects onto it, or let it fill itself from a folder. Stacks can go inside stacks. Folders on disk never move." },
     { el: () => { const s = hub.querySelector("[data-stages]"); return s && !s.hidden ? s : sortEl; }, pad: 6, k: "Stages", t: "See what's where", p: "On a Mac, tag a video's folder in Finder (Part filmed, Filmed, Editing, Finished, Scheduled or Posted) and filter by it here." },
-    { el: () => { const q = hub.querySelector(".hb-search"); return q && q.offsetWidth ? q : sortEl; }, pad: 6, k: "Search", t: "Find anything fast", p: "Search by name or folder, and sort by recent, last edited or name. <kbd>⌘F</kbd> jumps here." },
+    { el: () => { const q = hub.querySelector(".hb-search"); return q && q.offsetWidth ? q : sortEl; }, pad: 6, k: "Search", t: "Find anything fast", p: "Search by name or folder, and sort by recent, last edited, newest or name. <kbd>⌘F</kbd> jumps here." },
     { el: () => hub.querySelector("[data-hbrand] .brandBtn"), pad: 6, k: "Back to editing", t: "Getting back to the editor", p: "Hover <b>Cutnote Hub</b> at the top left and pick <b>Cutnote Editor</b>, or press <kbd>Esc</kbd>. It's the same menu in both places.", next: "Got it", lime: true },
   ];
   // the editor's walk-round: new people see this first, and it hands over to the Hub tour at the end
