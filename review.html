@@ -932,8 +932,9 @@ const lastFix = () => S.notes.reduce((m, n) => n.status === "done" && S.comp && 
 const pinned = n => !!S.comp && n.comp === S.comp.id && (n.status !== "done" || (n.fixRound || 0) === lastFix());
 const fmt = t => { t = Math.max(0, t || 0); const m = Math.floor(t / 60); return m + ":" + (t - m * 60).toFixed(2).padStart(5, "0"); };
 // every write says which project this page is showing: if another tab switched project in the Hub, the server refuses it and we reload
+const PAGE = Math.random().toString(36).slice(2, 12);   // this page, so Cutnote knows which pages are editing and which are in the Hub
 const api = (p, body) => fetch(p, body ? { method: "POST", headers: { "Content-Type": "application/json", "X-Cutnote-Project": (S.info && S.info.project) || "" }, body: JSON.stringify(body) } : {})
-  .then(r => { if (r.status === 409 && r.headers.get("X-Cutnote-Stale")) { location.replace(location.pathname); throw new Error("This tab was showing another project"); } return r.json(); });
+  .then(r => { if (r.status === 409 && r.headers.get("X-Cutnote-Stale")) { if (location.hash === "#hub") location.reload(); else location.replace(location.pathname); throw new Error("This tab was showing another project"); } return r.json(); });
 /* ---------- banners: toast(msg, opts) ----------
    toast("Saved")                           info / ok / warn is guessed from the words when no kind is given
    toast("Can't cut here", { kind: "warn" }) kind: "info" | "ok" | "warn" | "error"

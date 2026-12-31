@@ -394,7 +394,7 @@
     upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>',
   };
   const api = async (body) => {
-    const r = await fetch("/api/hub", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const r = await fetch("/api/hub", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ page: PAGE }, body)) });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "Something went wrong"); return j;
   };
   const say = m => (typeof toast === "function" ? toast(m) : null);
@@ -501,7 +501,7 @@
   async function fill(n, t0, mine) {
     if (!H.data) {   // the last known list opens the Hub at once; the fresh one lands in place behind it
       boot.set(.2);
-      try { const r = await fetch("/api/hub?last=1", { cache: "no-store", signal: AbortSignal.timeout(8000) }); if (r.ok) H.data = await r.json(); } catch {}
+      try { const r = await fetch("/api/hub?last=1&page=" + PAGE, { cache: "no-store", signal: AbortSignal.timeout(8000) }); if (r.ok) H.data = await r.json(); } catch {}
       if (!H.data || H.data.stale) { const l = load(); if (!H.data) await l; }
     } else load();
     if (n !== showN) return;
@@ -513,8 +513,13 @@
     entered = true; H.openedAt = performance.now() + 500;
     landMark(); boot.hide(mine); staggerIn();
   }
+  // Going to the Hub closes the project: it can be deleted, and opening it again is instant because the page keeps it ready.
+  // Once its folder is gone there's nothing to go back to
+  const nothingOpen = () => { if (H.left) return true; if (!H.data || !entered) return false; const p = H.data.projects.find(p => p.loaded); return !p || !p.exists; };
   H.show = (on, noTour) => {
+    if (!on && document.body.classList.contains("hub-on") && nothingOpen()) { if (location.hash !== "#hub") history.replaceState(null, "", "#hub"); closeMenu(); return say("No video is open: pick one"); }
     const n = ++showN; closeMenu();
+    setTimeout(() => window.CutnoteAsk && CutnoteAsk(), 0);
     hub.setAttribute("aria-hidden", String(!on));
     if (!on) { if (boot.kind === "hub") boot.hide(); document.body.classList.remove("hub-on"); if (location.hash === "#hub") history.replaceState(null, "", location.pathname + location.search); return; }
     const hh = document.querySelector("body > header, header"); if (hh && hh.offsetHeight) hub.querySelector(".hb-top").style.height = hh.offsetHeight + "px";
@@ -539,7 +544,7 @@
   function load(fresh) {
     if (loading) return fresh ? loading.then(() => load()) : loading;   // fresh: a change was just saved, so read again after any fetch in flight
     loading = (async () => {
-      try { H.data = await fetch("/api/hub", { cache: "no-store" }).then(r => r.json()); } catch { hub.querySelector("[data-sub]").textContent = "Couldn't load your projects. Is Cutnote still running? Reload to try again"; return; }
+      try { H.data = await fetch("/api/hub?page=" + PAGE, { cache: "no-store" }).then(r => r.json()); } catch { hub.querySelector("[data-sub]").textContent = "Couldn't load your projects. Is Cutnote still running? Reload to try again"; return; }
       for (const [id, s] of saving) { const p = proj(id); if (p) p.stage = s; }   // a stage picked a moment ago wins over a list read before it was saved
       paint();
     })().finally(() => { loading = null; });
@@ -715,7 +720,7 @@
           ${p.exists ? `<button type="button" class="hb-play" data-a="play" title="Watch it here" aria-label="Watch ${esc(p.name)}">${I.play}</button>` : ""}
           <button type="button" class="hb-more" data-a="more" aria-label="More for ${esc(p.name)}" aria-expanded="false">${I.dots}</button>
           <a class="hb-cos${p.content ? " linked" : ""}" data-a="cos" href="${esc(p.content || H.data.contentHome)}" target="_blank" rel="noopener" title="${p.content ? "Open it in Content OS" : "Open Content OS (not linked yet: ⋯ › More › Link to Content OS)"}" aria-label="${p.content ? "Open in Content OS" : "Open Content OS"}">${I.cos}</a>
-          ${p.exists ? `<span class="hb-open"><span>${p.current ? "Back to it" : "Open"}</span><span>New tab</span></span>` : ""}</div>
+          ${p.exists ? `<span class="hb-open"><span>Open</span><span>New tab</span></span>` : ""}</div>
         <div class="hb-body"><div class="hb-name" data-name title="${esc(p.name)}">${esc(p.name)}</div><div class="hb-meta">${meta.join("<span>·</span>")}</div><div class="hb-path" title="${esc(p.path)}">${esc(where(p.path))}</div></div></div>`;
     };
     const items = ps.map(p => [p.id, card(p)]);
@@ -820,8 +825,8 @@
 
   async function open(p) {
     if (!p) return;
-    if (p.current) return H.show(false);
     if (!p.exists) return window.CutnoteProblem("missing", { name: p.name, path: p.path, id: p.id });
+    if (p.loaded && !H.left) return H.show(false);
     if (H.opening) return; H.opening = true;
     const x = { name: p.name, img: thumb(p) }, grown = growInto(p, x);   // the card grows into the loading screen while the server switches over
     try { await api({ action: "open", id: p.id }); } catch (e) { H.opening = false; boot.hide(await grown); return say(e.message); }
@@ -1107,7 +1112,7 @@
       if (done) return; done = true; el.contentEditable = "false"; const cardEl = el.closest(".hb-card"); if (cardEl) cardEl.draggable = true;
       const v = el.textContent.replace(/\s+/g, " ").trim();
       if (!save || !v || v === p.name) { el.textContent = p.name; return; }
-      try { await api({ action: "rename", id: p.id, name: v }); p.name = v; load(true); say("Renamed. The folder on disk keeps its name."); if (p.current) { const t = $("#title"); if (t) t.textContent = v; document.title = v + " · Cutnote"; } }
+      try { await api({ action: "rename", id: p.id, name: v }); p.name = v; load(true); say("Renamed. The folder on disk keeps its name."); if (p.loaded && !H.left) { const t = $("#title"); if (t) t.textContent = v; document.title = v + " · Cutnote"; } }
       catch (err) { el.textContent = p.name; say(err.message); }
     };
     el.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); finish(true); } if (e.key === "Escape") { e.preventDefault(); finish(false); } };
@@ -1168,13 +1173,14 @@
     d.el.querySelector("[data-ok]").onclick = () => save(inp.value.trim());
     const rm = d.el.querySelector("[data-rm]"); if (rm) rm.onclick = () => save("");
   }
-  function trash(p) {
-    const d = modal(`<h3>Delete "${esc(p.name)}"?</h3><p>${!p.exists ? "Its folder is missing, so this only takes it off the list." : p.current ? "It's open right now, so it can only be taken off this list. To move its folder to the Trash, open another video first." : "Move its folder to the Trash, or just take it off this list. Trashed folders can be put back from the Trash."}</p>
+  async function trash(p) {
+    if (p.current) { await load(true); p = proj(p.id); if (!p) return; }   // the other tab may have closed it since the list was read
+    const d = modal(`<h3>Delete "${esc(p.name)}"?</h3><p>${!p.exists ? "Its folder is missing, so this only takes it off the list." : p.current ? "It's open in another tab, so it can only be taken off this list. To move its folder to the Trash, go back to the Hub in that tab, or close it." : "Move its folder to the Trash, or just take it off this list. Trashed folders can be put back from the Trash."}</p>
       <div class="hb-where"><span title="${esc(p.path)}">${esc(p.path)}</span></div>
       <div class="hb-acts"><button type="button" class="hb-btn ghost" data-x>Cancel</button><button type="button" class="hb-btn" data-r>Remove from Hub only</button>${p.exists && !p.current ? `<button type="button" class="hb-btn danger" data-t>${I.trash}Move folder to Trash</button>` : ""}</div>`);
     d.el.querySelector("[data-x]").onclick = d.close;
     d.el.querySelector("[data-r]").onclick = async () => { try { await api({ action: "remove", id: p.id }); d.close(); say("Removed from the Hub. Its folder is untouched."); load(true); } catch (e) { say(e.message); } };
-    const tb = d.el.querySelector("[data-t]"); if (tb) tb.onclick = async ev => { ev.target.disabled = true; try { await api({ action: "trash", id: p.id }); d.close(); say(`"${p.name}" moved to the Trash`); load(true); } catch (e) { ev.target.disabled = false; say(e.message); } };
+    const tb = d.el.querySelector("[data-t]"); if (tb) tb.onclick = async ev => { ev.target.disabled = true; H.trashing = true; try { const r = await api({ action: "trash", id: p.id }); if (r.boot) H.left = r.boot; d.close(); say(`"${p.name}" moved to the Trash`); load(true); } catch (e) { ev.target.disabled = false; say(e.message); } finally { H.trashing = false; } };
   }
   async function pick(prompt) { try { return (await api({ action: "pick", prompt })).path; } catch { return null; } }
   function newProject() {
