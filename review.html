@@ -10,6 +10,7 @@
   if (location.hash.startsWith("#tab=")) { try {
     const x = JSON.parse(decodeURIComponent(location.hash.slice(5)));
     for (const k of ["theme", "hubsort", "hubtour", "edtour"]) if (typeof x[k] === "string") localStorage.setItem("cutnote:" + k, x[k].slice(0, 20));
+    if (typeof x.hubat === "string") sessionStorage.setItem("cutnote:hubat", x.hubat.slice(0, 400));
     if (typeof x.name === "string") sessionStorage.setItem("cutnote:opening", JSON.stringify({ name: x.name, img: String(x.img || "") }));
   } catch {} history.replaceState(null, "", location.pathname + location.search); }
 </script>
@@ -2331,6 +2332,31 @@ $("#help").addEventListener("click", e => {
 $("#help").addEventListener("pointerdown", e => { const g = e.target.closest(".kg"); if (g) g.classList.add("down"); });
 
 /* ---------- clock + live reload ---------- */
+/* One clock redraws the editor. It runs on every screen refresh while the video plays, while someone is using the page and
+   whenever draw() asks for it. The rest of the time it only looks round 5 times a second (once a second behind the Hub), so a
+   paused editor costs next to nothing. Anything that has to follow the picture joins with CLOCK.on(fn). */
+const CLOCK = (window.CutnoteClock = { until: 0, used: 0, fns: [], raf: 0, timer: 0,
+  on(fn) { this.fns.push(fn); this.wake(700); },
+  wake(ms) {
+    this.until = Math.max(this.until, performance.now() + (ms || 0));
+    if (!this.raf && !(this.timer && this.behind())) this.next(true);
+  },
+  behind: () => document.body.classList.contains("hub-on"),
+  away: () => document.hidden || CLOCK.behind(),   // nobody can see the editor: the panels' own timers skip their turn
+  next(now) {
+    clearTimeout(this.timer); this.timer = 0;
+    const go = () => { this.timer = 0; if (!this.raf) this.raf = requestAnimationFrame(t => { this.raf = 0; for (const f of this.fns) f(t); if (!this.raf && !this.timer) this.next(); }); };
+    if (now || (!this.behind() && (S.playing || (typeof TL !== "undefined" && (TL.dirty || TL.drag)) || performance.now() < this.until))) go();
+    else this.timer = setTimeout(go, this.behind() ? 1000 : 200);
+  } });
+{
+  const use = ms => () => { CLOCK.used = performance.now(); if (!CLOCK.behind()) CLOCK.wake(ms); };
+  for (const t of ["pointerdown", "pointerup", "keydown", "keyup", "wheel", "input", "change", "click", "drop", "dragover"]) addEventListener(t, use(700), { capture: true, passive: true });
+  addEventListener("pointermove", use(300), { capture: true, passive: true });
+  for (const t of ["focus", "resize"]) addEventListener(t, use(700));
+  document.addEventListener("visibilitychange", use(700));
+  let was = false; new MutationObserver(() => { const b = CLOCK.behind(); if (b !== was) { was = b; if (!b) CLOCK.wake(700); } }).observe(document.body, { attributes: true, attributeFilter: ["class"] });   // back from the Hub
+}
 function frame() {
   if (S.player && S.player.ready) {
     if (S.drive && !(TL.drag && TL.drag.kind === "scrub")) driveStep();
@@ -2346,11 +2372,11 @@ function frame() {
     if (S.loop && (S.inT == null || S.outT == null) && was && !S.playing && nowE() >= progDur() - 3 / FPS) play();
     const E = nowE();
     if (S.playing && S.follow && TL.follow !== false && (E > S.view.start + S.view.len * .92 || E < S.view.start)) S.view.start = Math.max(0, Math.min(progDur() - S.view.len, E - S.view.len * .1));
-    tc(); draw();
+    tc();
   }
+  if (TL.dirty || (S.player && S.player.ready)) paintTl();
   try { drawInk(); } catch (e) { console.error("drawInk", e); }
   try { feDraw(); renderInsp(); } catch (e) { console.error("feDraw", e); }
-  requestAnimationFrame(frame);
 }
 async function poll() {
   try {
@@ -2553,7 +2579,7 @@ async function init() {
   const st = await api("/api/stat"); S.notesMtime = st.__notes;
   const last = store.get("hfr:" + S.info.video);
   await loadComp(S.info.comps.some(c => c.id === last) ? last : (S.info.comps[0] || {}).id);
-  fitView(); requestAnimationFrame(frame); poll();
+  fitView(); CLOCK.on(frame); poll();
 }
 document.addEventListener("DOMContentLoaded", init);
 </script>
@@ -2562,9 +2588,10 @@ document.addEventListener("DOMContentLoaded", init);
   (function () {   // slider fill: keep --p in step with every range input's value
     const fill = el => { const lo = +el.min || 0, hi = +el.max || 100, v = +el.value; el.style.setProperty("--p", ((v - lo) / ((hi - lo) || 1) * 100) + "%"); };
     document.addEventListener("input", e => { if (e.target.type === "range") fill(e.target); }, true);
-    new MutationObserver(() => document.querySelectorAll("input[type=range]").forEach(fill)).observe(document.body, { childList: true, subtree: true });
-    document.querySelectorAll("input[type=range]").forEach(fill);
-    setInterval(() => document.querySelectorAll("input[type=range]").forEach(el => { if (el.offsetParent && el._v !== el.value) { el._v = el.value; fill(el); } }), 400);
+    const all = document.getElementsByTagName("input");   // a live list: looking through it costs nothing when the page changes
+    const sync = () => { for (const el of all) if (el.type === "range" && el._v !== el.value + "|" + el.min + "|" + el.max) { el._v = el.value + "|" + el.min + "|" + el.max; fill(el); } };
+    let due = 0; new MutationObserver(() => { if (!due) due = requestAnimationFrame(() => { due = 0; sync(); }); }).observe(document.body, { childList: true, subtree: true });
+    sync(); setInterval(() => { if (!document.hidden && !document.body.classList.contains("hub-on")) sync(); }, 400);
   })();
 </script>
 <script src="/footage.js"></script>

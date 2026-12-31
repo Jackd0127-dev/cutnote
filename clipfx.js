@@ -387,6 +387,7 @@
   // follow the timeline selection: a sound selected opens the panel, anything else closes it
   let lastKey = null;
   setInterval(() => {
+    if (CLOCK.away()) return;
     const s = TL.sel, c = s && s.kind === "clip" ? clipBy(s.key) : null, it = c && c.sfx && c.sfx.kind !== "blur" && c.sfx.kind !== "clip" ? c.sfx : null;   // a blur opens the Clip panel instead
     const key = it ? it.u : null;
     if (key !== lastKey) { lastKey = key; if (it) SND.open(it); else if (SND.it) SND.close(); }

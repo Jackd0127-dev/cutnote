@@ -394,7 +394,7 @@ function FootPlayer(base) {
       <div class="pa"><button type="button" class="go p" data-a="insert" data-tip="Cut it into the main footage at the playhead">Add at playhead</button><button type="button" class="go" data-a="ontop" data-tip="Play it over the main footage from the playhead">Put on top</button></div>`;
     pane.querySelector(".pv").append(el, xb()); el.src = fileUrl(c.file); pane.classList.add("on");
     el.addEventListener("error", () => { if (!pv || pv.el !== el || !el.getAttribute("src")) return; pane.querySelector(".pv").insertAdjacentHTML("beforeend", `<div class="bad">This browser can't play this file. You can still add it: it exports fine.</div>`); });
-    if (!img) { el.addEventListener("play", pvPaint); el.addEventListener("pause", pvPaint); }
+    if (!img) { el.addEventListener("play", () => { pvPaint(); CLOCK.wake(100); }); el.addEventListener("pause", pvPaint); }
     if (!img && play !== false) { pause(); el.play().catch(() => {}); }
     pvPaint();
     const card = list.querySelector(".fc.on"); if (card) card.scrollIntoView({ block: "nearest" });
@@ -690,7 +690,8 @@ function FootPlayer(base) {
 
   /* ----- every frame: the clips on top; a few times a second: the list, the folded button ----- */
   let slow = 0, lastOk = 0;
-  (function loop(now) {
+  let said = false;
+  CLOCK.on(now => {
     try {
       tick(); if (S.player && S.player.unstick && !S.drive) S.player.unstick();
       const n = srcN(S.t); if (!n || segs().some(s => srcN(s.in) === n)) lastOk = S.comp ? nowE() : 0; else if (!TL.drag && S.comp) { TL.playSeg = null; seekE(Math.min(lastOk, progDur())); }   // the clip under the playhead was undone or removed
@@ -698,10 +699,9 @@ function FootPlayer(base) {
         slow = now; if (FB.isOpen()) { if (loadedFor !== (S.info && S.info.video)) load(); else paint(); paintToolsBtn(); }
         else if (btnSig) btnSig = "";
       }
-      if (pv && pv.el.pause && !pv.el.paused) { if (pv.el.currentTime >= pv.b - 0.02 && pv.b < pv.c.dur - 0.03) { pv.el.pause(); pv.el.currentTime = pv.b; } if (S.playing) pv.el.pause(); pvPaint(); }
-    } catch (e) { if (!loop.said) { loop.said = true; console.error("footage", e); } }
-    requestAnimationFrame(loop);
-  })(0);
+      if (pv && pv.el.pause && !pv.el.paused) { if (pv.el.currentTime >= pv.b - 0.02 && pv.b < pv.c.dur - 0.03) { pv.el.pause(); pv.el.currentTime = pv.b; } if (S.playing) pv.el.pause(); pvPaint(); CLOCK.wake(100); }   // keep every frame while it plays, or it runs past its out point
+    } catch (e) { if (!said) { said = true; console.error("footage", e); } }
+  });
   addEventListener("focus", () => { if (FB.isOpen() && loadedFor && !upN) load(true); });   // back from Finder: new files show up
   try { if (localStorage.getItem("cutnote:foot") === "on") FB.setOpen(true, true); } catch {}
 })();

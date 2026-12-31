@@ -456,6 +456,7 @@ window.CnIcons = (() => {
   $("#cpX").onclick = () => { close(); TL.sel = null; FE.sel = null; draw(); };
   let lastKey = null;
   setInterval(() => {
+    if (CLOCK.away()) return;
     const cur = current(), key = cur ? cur.key + "|" + cur.type + "|" + (S.comp && S.comp.id) : null;
     if (key !== lastKey) { lastKey = key; if (cur) open(cur); else if (CP.cur) close(); return; }
     if (cur && CP.cur) { CP.cur = Object.assign(CP.cur, cur); paint(); }

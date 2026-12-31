@@ -366,7 +366,7 @@ function swState(key, off, hot, down, now) {
 // one extra frame while a switch moves. The page's frame loop already draws every frame once the player is ready, so
 // this only draws itself before that; either way it stops asking once the switches settle.
 let swRaf = 0;
-function swKick() { if (!swRaf) swRaf = requestAnimationFrame(() => { swRaf = 0; if (!(S.player && S.player.ready)) draw(); }); }
+function swKick() { if (!swRaf) swRaf = requestAnimationFrame(() => { swRaf = 0; draw(); }); }
 function swRelease() { if (TL.swPress) { TL.swPress = null; draw(); } }
 // theme colours as [r, g, b, a] so the switches can blend between them (the canvas normalises any CSS colour)
 const COLS = new Map(); let colCtx = null;
@@ -1412,7 +1412,7 @@ function tlReset() {
   tlBegin(); S.ed = null; TL.sel = null; FE.sel = null; libUnpick(); tlCommit(); fmtSync();
 }
 function zoomBy(f, aroundX) {
-  const w = cv.clientWidth - G, D = progDur() || 10;
+  const w = tlW() - G, D = progDur() || 10;
   const ax = aroundX == null ? (X(nowE()) - G) : aroundX - G;
   const at = S.view.start + ax / w * S.view.len;
   const len = Math.max(1, Math.min(D, S.view.len * f));
@@ -1482,8 +1482,17 @@ async function loadMedia() {
 /* ---------- drawing ---------- */
 const cv = $("#tl"), ctx = cv.getContext("2d");
 function fitView() { S.view = { start: 0, len: progDur() || S.dur || 10 }; draw(); }
-const X = E => G + (E - S.view.start) / S.view.len * (cv.clientWidth - G);
-const T = x => S.view.start + (x - G) / (cv.clientWidth - G) * S.view.len;
+// the canvas's width, remembered: X() runs thousands of times a frame and asking the page each time made it re-measure itself
+let CW = 0; const tlW = () => CW || (CW = cv.clientWidth);
+new ResizeObserver(() => { CW = cv.clientWidth; draw(); }).observe(cv);
+const X = E => G + (E - S.view.start) / S.view.len * (tlW() - G);
+const T = x => S.view.start + (x - G) / (tlW() - G) * S.view.len;
+// text widths, remembered per font
+const TWS = new Map();
+function textW(t) {
+  const f = ctx.font; let m = TWS.get(f); if (!m) TWS.set(f, m = new Map());
+  let w = m.get(t); if (w === undefined) { if (m.size > 4000) m.clear(); m.set(t, w = ctx.measureText(t).width); } return w;
+}
 const TC = {};
 function readTheme() {
   const cs = getComputedStyle(document.documentElement);
@@ -1493,9 +1502,35 @@ function readTheme() {
 readTheme();
 const css = v => TC[v.slice(2)] || getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2)) : ctx.rect(x, y, w, h); }
-function draw() {
-  const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
-  if (!w || !h) return;
+// draw() asks for a repaint: however many times it's called, the timeline is painted once, with the next frame (paintTl)
+function draw() { TL.dirty = true; tlGeom(); CLOCK.wake(); }
+// where each lane sits. Worked out straight away, because the pointer code reads it between frames
+function tlGeom() {
+  const LT = LANES_TOP(), contentH = TL.lanes.reduce((a, ln) => a + ln.h + 3, 0) + 10;
+  TL.maxScroll = Math.max(0, Math.round(contentH - (cv.clientHeight - LT - 4)));
+  TL.scrollY = Math.max(0, Math.min(TL.maxScroll, TL.scrollY || 0));
+  let y = LT + 4 - TL.scrollY; const geom = [];
+  for (const ln of TL.lanes) { geom.push({ ln, y, h: ln.h }); y += ln.h + 3; }
+  TL.geom = geom; return LT;
+}
+/* While the video plays and nobody is touching anything, only the playhead, the ruler and the clock move. The rest is kept as a
+   picture and put back underneath them, and painted afresh 8 times a second in case something else changed. */
+const STILL = document.createElement("canvas"), sctx = STILL.getContext("2d"); let stillSig = "", stillAt = 0;
+function paintTl() {
+  const dpr = devicePixelRatio || 1, w = CW = cv.clientWidth, h = cv.clientHeight, now = performance.now();
+  if (!w || !h) { TL.dirty = false; return; }
+  const quiet = S.playing && !TL.dirty && !TL.drag && now - CLOCK.used > 300 && !(TL.cutFlash || []).length;
+  const sig = quiet ? [w, h, dpr, S.view.start, S.view.len, TL.scrollY, TL.tool].join("|") : "";
+  TL.dirty = false;
+  if (quiet && sig === stillSig && now - stillAt < 120) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(STILL, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); paintHead(w, h); if (window.LibDrawer) LibDrawer.paintFrame(); return; }
+  paintStill(dpr, w, h);
+  stillSig = sig;
+  if (quiet) { stillAt = now; if (STILL.width !== cv.width || STILL.height !== cv.height) { STILL.width = cv.width; STILL.height = cv.height; } sctx.drawImage(cv, 0, 0); }
+  paintHead(w, h);
+}
+// ruler steps: a labelled line every stp seconds
+const rulerStep = w => [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120].find(s => s / S.view.len * (w - G) >= 70) || 300;
+function paintStill(dpr, w, h) {
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = TC["tl-bg"]; ctx.fillRect(0, 0, w, h);
@@ -1504,18 +1539,12 @@ function draw() {
   ctx.font = "10px -apple-system, system-ui, sans-serif"; ctx.textBaseline = "alphabetic";
 
   // lanes: when they don't all fit, they scroll up and down under the ruler (wheel over them, or drag a clip to the edge)
-  const LT = LANES_TOP(), contentH = TL.lanes.reduce((a, ln) => a + ln.h + 3, 0) + 10;
-  TL.maxScroll = Math.max(0, Math.round(contentH - (h - LT - 4)));
-  TL.scrollY = Math.max(0, Math.min(TL.maxScroll, TL.scrollY || 0));
-  let y = LT + 4 - TL.scrollY; const geom = [];
-  for (const ln of TL.lanes) { geom.push({ ln, y, h: ln.h }); y += ln.h + 3; }
-  TL.geom = geom;
+  const LT = tlGeom(), geom = TL.geom;
   const lanesClip = x0 => { ctx.save(); ctx.beginPath(); ctx.rect(x0, LT, w - x0, h - LT); ctx.clip(); };
   const ll = document.getElementById("libLane"); if (ll && ll._lt !== LT) { ll._lt = LT; ll.style.clipPath = `inset(${LT}px 0 0 0)`; }
   ctx.save(); ctx.beginPath(); ctx.rect(G, 0, w - G, h); ctx.clip();
   // grid
-  const steps = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120];
-  const stp = steps.find(s => s / S.view.len * (w - G) >= 70) || 300;
+  const stp = rulerStep(w);
   // lane bands
   lanesClip(G); for (const g of geom) { ctx.fillStyle = TC["tl-band"]; ctx.fillRect(G, g.y - 1, w - G, g.h + 2); } ctx.restore();
   ctx.strokeStyle = TC["tl-grid"]; ctx.beginPath();
@@ -1545,7 +1574,7 @@ function draw() {
         ctx.save(); ctx.strokeStyle = TC["tl-line"]; ctx.setLineDash([4, 3]); rr(zx + .5, g.y + .5, zw - 1, g.h - 1, 4); ctx.stroke(); ctx.setLineDash([]);
         ctx.beginPath(); ctx.rect(zx, g.y, zw, g.h); ctx.clip();
         ctx.fillStyle = TC.faint; ctx.font = "11px -apple-system, system-ui, sans-serif";
-        const t = fitText(ln.type === "top" ? "Drop here to play it on top" : ln.type === "music" ? "Drop the music here" : "Drag sounds here from the Sounds tab", zw - 20), tx = t ? dodgePlayhead(zx + 10, ctx.measureText(t).width, zx + 10, zx + zw - 10) : null;
+        const t = fitText(ln.type === "top" ? "Drop here to play it on top" : ln.type === "music" ? "Drop the music here" : "Drag sounds here from the Sounds tab", zw - 20), tx = t ? dodgePlayhead(zx + 10, textW(t), zx + 10, zx + zw - 10) : null;
         if (t && tx != null) ctx.fillText(t, tx, g.y + g.h / 2 + 4);
         ctx.restore();
       }
@@ -1584,20 +1613,6 @@ function draw() {
   if (window.LibDrawer) LibDrawer.paintLane();
   tlSelSync();
 
-  // ruler
-  ctx.fillStyle = TC["tl-ruler"]; ctx.fillRect(0, 0, w, RULER);
-  ctx.strokeStyle = TC["tl-line"]; ctx.beginPath(); ctx.moveTo(0, RULER + .5); ctx.lineTo(w, RULER + .5); ctx.stroke();
-  ctx.save(); ctx.beginPath(); ctx.rect(G, 0, w - G, RULER); ctx.clip();
-  ctx.fillStyle = TC.dim; ctx.strokeStyle = TC["tl-tick"]; ctx.beginPath(); ctx.font = "10px ui-monospace, SF Mono, Menlo, monospace";
-  const sub = stp / 5;
-  const phx = X(nowE());
-  for (let t = Math.ceil(v0 / sub) * sub; t <= v1; t += sub) {
-    const x = Math.round(X(t)) + .5; const major = Math.abs(t / stp - Math.round(t / stp)) < 1e-6; ctx.moveTo(x, major ? 10 : 17); ctx.lineTo(x, RULER);
-    if (major) { const lb = stp < 1 ? fmt(t) : fmt(t).replace(/\.00$/, ""), lw = ctx.measureText(lb).width; let lx = x + 3;
-      if (lx < phx + 8 && lx + lw > phx - 8) lx = phx + 8;   // the playhead's head would cover it: step past it
-      ctx.fillText(lb, lx, 11); }
-  }
-  ctx.stroke(); ctx.restore();
   // track headers
   const swNow = performance.now();
   ctx.fillStyle = TC["tl-ruler"]; ctx.fillRect(0, RULER, G, h - RULER);
@@ -1628,6 +1643,25 @@ function draw() {
     const room = h - LT - 8, th = Math.max(24, room * room / (room + TL.maxScroll)), ty = LT + 4 + (room - th) * TL.scrollY / TL.maxScroll;
     ctx.fillStyle = TC.faint; ctx.globalAlpha = TL.scrollHot ? 0.7 : 0.4; rr(w - 6, ty, 4, th, 2); ctx.fill(); ctx.globalAlpha = 1;
   }
+}
+// everything that moves with the playhead: the ruler (its labels step aside for it), the time and the line itself
+function paintHead(w, h) {
+  const v0 = S.view.start, v1 = v0 + S.view.len, stp = rulerStep(w);
+  // ruler
+  ctx.fillStyle = TC["tl-ruler"]; ctx.fillRect(0, 0, w, RULER);
+  ctx.strokeStyle = TC["tl-line"]; ctx.beginPath(); ctx.moveTo(0, RULER + .5); ctx.lineTo(w, RULER + .5); ctx.stroke();
+  ctx.save(); ctx.beginPath(); ctx.rect(G, 0, w - G, RULER); ctx.clip();
+  ctx.fillStyle = TC.dim; ctx.strokeStyle = TC["tl-tick"]; ctx.beginPath(); ctx.font = "10px ui-monospace, SF Mono, Menlo, monospace";
+  const sub = stp / 5;
+  const phx = X(nowE());
+  for (let t = Math.ceil(v0 / sub) * sub; t <= v1; t += sub) {
+    const x = Math.round(X(t)) + .5; const major = Math.abs(t / stp - Math.round(t / stp)) < 1e-6; ctx.moveTo(x, major ? 10 : 17); ctx.lineTo(x, RULER);
+    if (major) { const lb = stp < 1 ? fmt(t) : fmt(t).replace(/\.00$/, ""), lw = textW(lb); let lx = x + 3;
+      if (lx < phx + 8 && lx + lw > phx - 8) lx = phx + 8;   // the playhead's head would cover it: step past it
+      ctx.fillText(lb, lx, 11); }
+  }
+  ctx.stroke(); ctx.restore();
+  ctx.strokeStyle = TC["tl-line"]; ctx.beginPath(); ctx.moveTo(G - .5, 0); ctx.lineTo(G - .5, RULER); ctx.stroke();
   // playhead + time readout
   const px = Math.round(X(nowE())) + .5;
   ctx.fillStyle = TC.accent; rr(6, 4, G - 12, RULER - 8, 4); ctx.fill();
@@ -1727,18 +1761,18 @@ function drawProgram(g, ss, starts, v0, v1) {
     ctx.restore();
     ctx.lineWidth = sel ? 2 : 1; ctx.strokeStyle = sel ? TC.accent : TC["tl-edge"]; rr(x0 + .5, g.y + .5, wv - 1, g.h - 1, 5); ctx.stroke(); ctx.lineWidth = 1;
     ctx.save(); rr(x0, g.y, wv, g.h, 5); ctx.clip();   // a piece's labels and badges stay inside the piece
-    { const room = x1 - Math.max(x0, G) - 16, lbl = n ? (ctx.measureText(srcRange(s.in, s.out)).width <= room ? srcRange(s.in, s.out) : fitText(clipName(n), Math.max(0, room))) : fmt(s.in) + "–" + fmt(s.out), tw = ctx.measureText(lbl).width + 8;   // its source range, when it fits
+    { const room = x1 - Math.max(x0, G) - 16, lbl = n ? (textW(srcRange(s.in, s.out)) <= room ? srcRange(s.in, s.out) : fitText(clipName(n), Math.max(0, room))) : fmt(s.in) + "–" + fmt(s.out), tw = textW(lbl) + 8;   // its source range, when it fits
       const lx = dodgePlayhead(Math.max(x0, G) + 4, tw, Math.max(x0, G) + 4, x1 - 4);   // never under the playhead line
       if (lbl && lx != null) { ctx.fillStyle = TC["tl-label-bg"]; rr(lx, g.y + 4, tw, 14, 3); ctx.fill(); ctx.fillStyle = TC["tl-label"]; ctx.fillText(lbl, lx + 4, g.y + 14); } }
     const fxs = [s.rev && "Reversed", (s.flipH || s.flipV) && "Mirrored", s.crop && "Cropped", s.mute && "Audio out",
       (s.fadeIn || s.fadeOut) && "Fades", s.vol != null && !s.mute && `Vol ${Math.round(s.vol * 100)}%`, s.op != null && `${Math.round(s.op * 100)}% opacity`, s.tf && "Moved"].filter(Boolean);
     if (fxs.length && wv > 60) {   // what's been done to this piece
       ctx.font = "600 9.5px -apple-system, system-ui, sans-serif"; let bx = x0 + 4;
-      for (const f of fxs) { const w2 = ctx.measureText(f).width + 10; if (bx + w2 > x1 - 50) break; ctx.fillStyle = "rgba(10,14,24,.72)"; rr(bx, g.y + g.h - 18, w2, 14, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillText(f, bx + 5, g.y + g.h - 8); bx += w2 + 4; }
+      for (const f of fxs) { const w2 = textW(f) + 10; if (bx + w2 > x1 - 50) break; ctx.fillStyle = "rgba(10,14,24,.72)"; rr(bx, g.y + g.h - 18, w2, 14, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillText(f, bx + 5, g.y + g.h - 8); bx += w2 + 4; }
       ctx.font = "10px -apple-system, system-ui, sans-serif";
     }
     if (spOf(s) !== 1 && wv > 34) {   // speed badge
-      const lbl = (spOf(s) < 1 ? "◀ " : "▶▶ ") + spOf(s) + "×", tw = ctx.measureText(lbl).width + 10;
+      const lbl = (spOf(s) < 1 ? "◀ " : "▶▶ ") + spOf(s) + "×", tw = textW(lbl) + 10;
       ctx.fillStyle = spOf(s) < 1 ? "#6ec1ff" : "#ffb340"; rr(Math.max(x0 + 4, x1 - tw - 4), g.y + g.h - 18, tw, 14, 7); ctx.fill();
       ctx.fillStyle = "#0b1020"; ctx.font = "600 10px -apple-system, system-ui, sans-serif"; ctx.fillText(lbl, Math.max(x0 + 4, x1 - tw - 4) + 5, g.y + g.h - 8); ctx.font = "10px -apple-system, system-ui, sans-serif";
     }
@@ -1750,7 +1784,7 @@ function drawProgram(g, ss, starts, v0, v1) {
 }
 function drawWave(g, ss, starts) {
   const main = mainClip(), own = TL.media && TL.media.wave, D = progDur();
-  const mid = g.y + g.h / 2, w = cv.clientWidth;
+  const mid = g.y + g.h / 2, w = tlW();
   ctx.fillStyle = TC.audio;
   let i = 0;
   for (let x = G; x < w; x += 2) {
@@ -1773,11 +1807,15 @@ function dodgePlayhead(x, w, lo, hi) {
   return null;
 }
 // shorten a label with … so it fits a width ("" when not even two letters fit)
-function fitText(t, w) { if (ctx.measureText(t).width <= w) return t; while (t.length > 1 && ctx.measureText(t + "…").width > w) t = t.slice(0, -1); return t.length > 1 && ctx.measureText(t + "…").width <= w ? t + "…" : ""; }
+function fitText(t, w) {
+  if (textW(t) <= w) return t;
+  let lo = 1, hi = t.length; while (lo < hi) { const k = (lo + hi + 1) >> 1; if (textW(t.slice(0, k) + "…") <= w) lo = k; else hi = k - 1; }   // the longest start that fits
+  return lo > 1 ? t.slice(0, lo) + "…" : "";
+}
 // clip names on one track: always inside their own block (never floating beside it), shortened with … when the block is
 // short, and left out when there's no room at all (hovering shows the full name). Names never overlap each other.
 function laneLabels(g) {
-  const W = cv.clientWidth, items = [];
+  const W = tlW(), items = [];
   for (const c of g.ln.clips || []) {
     const e = eff(c); if (e.del) continue;
     for (const [a, b] of spansOf(c, e)) { const x0 = X(a), x1 = Math.max(X(a) + 2, X(b)); if (x1 >= G && x0 <= W) items.push({ c, x0, x1 }); }
@@ -1792,14 +1830,14 @@ function laneLabels(g) {
     if (!text) return;
     ctx.font = (c.sfx ? "600 " : "") + (g.h >= 18 ? "11px" : "10px") + " -apple-system, system-ui, sans-serif";
     const inkIn = c.type === "cap" ? TC["cap-ink"] : c.type === "music" ? TC["music-ink"] : c.type === "blur" ? TC["blur-ink"] : c.type === "top" ? "#fff" : c.sfx ? "#2a1500" : "#fff";
-    const nx = items.slice(k + 1).find(o => o.x0 > it.x0 + 0.5), nextX = nx ? nx.x0 : W;
-    const sp = eff(c).sp, badge = sp !== 1 && it.x1 - it.x0 > 40 && it.x1 <= nextX ? ctx.measureText(sp + "×").width + 12 : 0;   // leave the speed badge clear
+    let q = k + 1; while (q < items.length && items[q].x0 <= it.x0 + 0.5) q++; const nx = items[q], nextX = nx ? nx.x0 : W;
+    const sp = eff(c).sp, badge = sp !== 1 && it.x1 - it.x0 > 40 && it.x1 <= nextX ? textW(sp + "×") + 12 : 0;   // leave the speed badge clear
     const x0 = Math.max(G, it.x0), start = Math.max(x0 + 5, lastEnd + 6), end = Math.min(it.x1 - badge, nextX, W) - 5, room = end - start;
     if (room < 14) return;
     const t = fitText(text, room); if (!t) return;
     ctx.save(); ctx.beginPath(); ctx.rect(x0, g.y, Math.max(0, end + 5 - x0), g.h); ctx.clip();
     ctx.fillStyle = inkIn; ctx.fillText(t, start, y); ctx.restore();
-    lastEnd = start + ctx.measureText(t).width;
+    lastEnd = start + textW(t);
   });
   ctx.restore();
 }
@@ -1808,7 +1846,7 @@ function drawClip(c, g, alpha) {
   const sel = TL.sel && TL.sel.kind === "clip" && TL.sel.key === c.key;
   for (const [a, b] of spansOf(c, e)) {
     const x0 = X(a), x1 = X(b), wv = Math.max(2, x1 - x0);
-    if (x1 < G || x0 > cv.clientWidth) continue;
+    if (x1 < G || x0 > tlW()) continue;
     const E = nowE(), on = c.sfx ? a <= E && E < b : e.start <= S.t && S.t < e.end;
     ctx.globalAlpha = A * (e.del ? .2 : on ? 1 : .72);
     ctx.fillStyle = col; rr(x0, g.y, wv, g.h, 3); ctx.fill();
@@ -1843,7 +1881,7 @@ function drawClip(c, g, alpha) {
       }
     }
     if (c.type === "music" && wv > 6) drawFades(c.sfx, x0, x1, g);
-    if (e.sp !== 1 && wv > 40) { ctx.save(); rr(x0, g.y, wv, g.h, 3); ctx.clip(); ctx.fillStyle = "rgba(0,0,0,.35)"; const lbl = e.sp + "×", tw = ctx.measureText(lbl).width + 8; rr(x1 - tw - 3, g.y + 2, tw, g.h - 4, 3); ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillText(lbl, x1 - tw + 1, g.y + g.h / 2 + 4); ctx.restore(); }
+    if (e.sp !== 1 && wv > 40) { ctx.save(); rr(x0, g.y, wv, g.h, 3); ctx.clip(); ctx.fillStyle = "rgba(0,0,0,.35)"; const lbl = e.sp + "×", tw = textW(lbl) + 8; rr(x1 - tw - 3, g.y + 2, tw, g.h - 4, 3); ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillText(lbl, x1 - tw + 1, g.y + g.h / 2 + 4); ctx.restore(); }
     ctx.globalAlpha = A;
     if (sel) { ctx.strokeStyle = TC.playhead; ctx.lineWidth = 2; rr(x0 + 1, g.y + 1, wv - 2, g.h - 2, 3); ctx.stroke(); ctx.lineWidth = 1; }
 
@@ -1869,7 +1907,7 @@ function drawFades(it, x0, x1, g) {
 // Keep the time ticks exact. Pack neighbouring labels to the right and cycle dense groups on click.
 let noteHits = [];
 function paintMarkers(marks, y) {
-  const hits = [], w = cv.clientWidth;
+  const hits = [], w = tlW();
   ctx.save();
   ctx.beginPath(); ctx.rect(G, y, w - G, NOTES_H); ctx.clip();
   ctx.fillStyle = TC["tl-band"]; ctx.fillRect(G, y + 1, w - G, NOTES_H - 2);
@@ -1881,7 +1919,7 @@ function paintMarkers(marks, y) {
     }
     if (m.x < G - 1 || m.x > w) continue;
     ctx.fillStyle = m.col; ctx.fillRect(m.x, y, 2, 26);
-    const width = Math.max(54, Math.ceil(ctx.measureText(m.label).width) + 14);
+    const width = Math.max(54, Math.ceil(textW(m.label)) + 14);
     const prev = hits[hits.length - 1], left = Math.max(G, Math.min(w - width, m.x), prev ? prev.right + 3 : G);
     if (prev && (left - m.x > 95 || left + width > w)) {
       prev.items.push(m);
@@ -1945,7 +1983,7 @@ function hitAt(x, y) {
 // The playhead pulls a little harder and from a little further, so a cut made "about here" lands exactly where you are.
 function snapE(E, ignore) {
   if (!TL.snap) return { E, s: null };
-  const px = S.view.len / Math.max(1, cv.clientWidth - G), P = nowE(), cands = [0, progDur(), ...segStarts()];
+  const px = S.view.len / Math.max(1, tlW() - G), P = nowE(), cands = [0, progDur(), ...segStarts()];
   for (const c of allClips()) if (!ignore || c.key !== ignore) { const e = eff(c); if (!e.del) for (const [a, b] of spansOf(c, e)) cands.push(a, b); }
   let best = null, bd = Infinity, ph = false;
   const dP = Math.abs(P - E); if (dP <= 13 * px) { best = P; bd = dP * 0.55; ph = true; }   // the playhead wins unless something is clearly closer
@@ -2221,7 +2259,7 @@ cv.addEventListener("wheel", e => {
     draw();
   }
   else {
-    const D = progDur() || 10, dd = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / (cv.clientWidth - G) * S.view.len;
+    const D = progDur() || 10, dd = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / (tlW() - G) * S.view.len;
     S.view.start = Math.max(0, Math.min(D - S.view.len, S.view.start + dd)); S.follow = false; draw();
   }
 }, { passive: false });
