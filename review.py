@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = next((d for d in (os.environ.get("CUTNOTE_LIBRARY"), os.path.join(HERE, "library"),
                         os.path.normpath(os.path.join(HERE, "..", "..", "library"))) if d and os.path.isdir(d)),
            os.path.join(HERE, "library"))
-VERSION = "2.10.0"
+VERSION = "2.11.0"
 # updates: the published version.json on the main branch says what the newest version is and what changed
 REPO = "Jackd0127-dev/cutnote"
 UPDATE_URL = os.environ.get("CUTNOTE_UPDATE_URL", f"https://raw.githubusercontent.com/{REPO}/main/version.json")
@@ -1701,6 +1701,18 @@ class H(BaseHTTPRequestHandler):
             at = (HUB_CACHE.get("paths") or {}).get(pid) or (hub_find(pid) or {}).get("path")
             t = hub_thumb(at) if at and os.path.isdir(at) else None
             return self.file(t) if t else self.send(404, "no picture")
+        if path in ("/api/hub/videos", "/api/hub/video"):   # the quick preview on a card
+            pid = q.get("id", [""])[0]
+            at = (HUB_CACHE.get("paths") or {}).get(pid) or (hub_find(pid) or {}).get("path")
+            try:
+                if not at or not os.path.exists(at):
+                    return self.send(404, "not found")
+                if path == "/api/hub/videos":
+                    return self.jsend({"videos": hub_videos(at)})
+                f = hub_video(at, q.get("f", [""])[0])
+            except (SystemExit, ValueError):   # no video in the folder; a name with a zero byte
+                return self.jsend({"videos": []}) if path == "/api/hub/videos" else self.send(404, "not found")
+            return self.file(f) if f else self.send(404, "not found")
         if path == "/api/update":
             if q.get("check"):
                 UPD.check(force=True)
@@ -2252,6 +2264,50 @@ def thumb_source(path):
             if vids:
                 return os.path.join(root, vids[0])
     return None
+
+
+def hub_videos(path):
+    """The videos the Hub can play for a project, the one to show first at the top: the newest export or draft,
+    else a video beside the project, else its newest footage."""
+    path = find_video(path)[1]
+    real = os.path.realpath(path)
+    skip = {k.casefold() for k in PRIVATE_NAMES} | {"node_modules"}
+    out = []
+    for root, dirs, files in os.walk(path):
+        parts = [] if root == path else os.path.relpath(root, path).split(os.sep)
+        dirs[:] = [] if len(parts) >= 4 else [x for x in dirs if not x.startswith(".") and x.casefold() not in skip]
+        low = [x.casefold() for x in parts]
+        plain = {f.casefold() for f in files}
+        newest = {}   # "V2 (music).mp4" beside "V2.mp4" is a copy of it: the plain one goes first, as new as its newest copy
+        for f in files:
+            full = os.path.join(root, f)
+            if f.startswith(".") or not f.lower().endswith(VIDEO_EXTS) or not os.path.realpath(full).startswith(real.rstrip(os.sep) + os.sep):
+                continue
+            try:
+                at = os.stat(full)
+            except OSError:
+                continue
+            if not at.st_size:
+                continue
+            made = "drafts" in low or low[:1] == ["exports"]
+            kind = "Draft" if "drafts" in low else "Export" if made else "Video" if not low else "Footage" if low[0] != "project" else "Project file"
+            # copies made smaller for one platform sit a folder deeper: never the first choice over the export itself
+            rank = (0 if len(parts) <= 2 else 1) if made else {"Video": 2, "Footage": 3}.get(kind, 4)
+            stem, ext = os.path.splitext(f.casefold())
+            of = re.sub(r"\s*\([^()]*\)$", "", stem) + ext
+            of = of if of in plain else stem + ext
+            newest[of] = max(newest.get(of, 0), at.st_mtime)
+            out.append((rank, (newest, of), of != stem + ext, natural(f), {"f": "/".join(parts + [f]), "name": f, "kind": kind, "when": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(at.st_mtime))}))
+    out.sort(key=lambda x: (x[0], -x[1][0][x[1][1]], x[2], x[3]))
+    return [x[4] for x in out[:60]]
+
+
+def hub_video(path, rel):
+    """A project's video by its place in the folder, or None for anything else."""
+    path = os.path.realpath(find_video(path)[1])
+    full = os.path.realpath(os.path.join(path, rel))
+    ok = rel and full.startswith(path.rstrip(os.sep) + os.sep) and full.lower().endswith(VIDEO_EXTS) and not private_path(full) and os.path.isfile(full)
+    return full if ok else None
 
 
 def hub_thumb(path):
